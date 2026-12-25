@@ -744,6 +744,23 @@ canvas {
   color: #475569;
 }
 
+.settings-select-row {
+  grid-template-columns: 165px 1fr;
+}
+
+.settings-row select {
+  width: 100%;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #0f172a;
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
 .settings-check {
   display: flex;
   align-items: center;
@@ -766,7 +783,8 @@ canvas {
   .settings-row {
     grid-template-columns: 1fr 44px;
   }
-  .settings-row input[type='range'] {
+  .settings-row input[type='range'],
+  .settings-row select {
     grid-column: 1 / -1;
   }
 }

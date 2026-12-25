@@ -1,3 +1,4 @@
+import { getDefaultGraphicsQuality } from '../graphics/performanceProfile';
 import type {
   AudioSettings,
   Difficulty,
@@ -15,6 +16,7 @@ const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   sfxVol: 1.0,
   profiSoundHints: true,
   tiltShiftEnabled: true,
+  graphicsQuality: getDefaultGraphicsQuality(),
 };
 
 interface StoredProgress {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import type { TimeOfDay, WorldId } from '../types/game';
+import { getActiveGraphicsQuality } from './performanceProfile';
 
 /**
  * Lightweight filmic color grading + smart vibrance + split-tone warmth + gentle
@@ -218,7 +219,13 @@ const WORLD_PARTICLE_THEMES: Record<WorldId, ParticleTheme> = {
  */
 export function createAmbientWorldParticles(worldId: WorldId): AmbientParticleField {
   const theme = WORLD_PARTICLE_THEMES[worldId];
-  const n = theme.count;
+  const quality = getActiveGraphicsQuality();
+  const n =
+    quality === 'low'
+      ? Math.max(28, Math.round(theme.count * 0.45))
+      : quality === 'medium'
+        ? Math.max(40, Math.round(theme.count * 0.72))
+        : theme.count;
   const positions = new Float32Array(n * 3);
   const seeds = new Float32Array(n * 3);
 

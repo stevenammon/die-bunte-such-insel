@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createWispyCloudLayer } from '../graphics/atmosphere';
 import {
   createInstancedBushes,
@@ -317,16 +318,34 @@ export function buildMagicForestWorld(): BuiltWorld {
   treehouse.add(canopyCore);
 
   const canopyLeafMat = getFoliageCardMaterial('oak', 0x72b852, 0.055);
-  const canopyCardGeo = new THREE.PlaneGeometry(1.95, 1.95);
+  const canopyParts: THREE.BufferGeometry[] = [];
+  const cardDummy = new THREE.Object3D();
   for (let i = 0; i < 28; i++) {
     const a = i * 2.39996;
     const ring = i < 8 ? 0.65 : i < 18 ? 1.55 : 2.15;
     const cy = i < 8 ? 4.65 : i < 18 ? 4.12 : 3.45;
-    const card = new THREE.Mesh(canopyCardGeo, canopyLeafMat);
-    card.position.set(Math.cos(a) * ring, cy + ((i % 3) - 1) * 0.22, Math.sin(a) * ring);
-    card.rotation.set(0.35 + (i % 4) * 0.34, a + (i % 2) * 1.1, ((i % 3) - 1) * 0.35);
-    card.scale.setScalar(0.85 + (i % 3) * 0.16);
-    treehouse.add(card);
+    cardDummy.position.set(
+      Math.cos(a) * ring,
+      cy + ((i % 3) - 1) * 0.22,
+      Math.sin(a) * ring,
+    );
+    cardDummy.rotation.set(
+      0.35 + (i % 4) * 0.34,
+      a + (i % 2) * 1.1,
+      ((i % 3) - 1) * 0.35,
+    );
+    cardDummy.scale.setScalar(0.85 + (i % 3) * 0.16);
+    cardDummy.updateMatrix();
+    const gPart = new THREE.PlaneGeometry(1.95, 1.95);
+    gPart.applyMatrix4(cardDummy.matrix);
+    canopyParts.push(gPart);
+  }
+  const mergedCanopyGeo = mergeGeometries(canopyParts, false);
+  for (const gPart of canopyParts) gPart.dispose();
+  if (mergedCanopyGeo) {
+    const canopyMesh = new THREE.Mesh(mergedCanopyGeo, canopyLeafMat);
+    canopyMesh.userData.noShadowCast = true;
+    treehouse.add(canopyMesh);
   }
 
   treehouse.position.set(-1.6, getGroundY(-1.6, -3.4) - 0.1, -3.4);

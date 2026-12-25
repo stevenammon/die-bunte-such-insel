@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import propManifestData from '../../../public/models/props/manifest.json';
+import { getActiveGraphicsQuality } from '../../graphics/performanceProfile';
 import { normalizeLoadedModel } from '../../objects/assetLoader';
 
 export type ScannedPropKey =
@@ -42,6 +43,14 @@ export function upgradePropWithScannedGltf(
   yOffset = 0,
 ): void {
   if (typeof window === 'undefined') return;
+  // On mobile ('low'), keep lightweight sculpted procedural galleon/boulders/barrels
+  // to avoid 21-texture VRAM spikes and extra draw calls.
+  if (
+    getActiveGraphicsQuality() === 'low' &&
+    (key === 'pirate_ship' || key === 'granite_boulder' || key === 'oak_barrel')
+  ) {
+    return;
+  }
   const url = PROP_MANIFEST[key];
   if (!url) return;
 

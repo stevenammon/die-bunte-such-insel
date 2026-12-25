@@ -24,12 +24,15 @@ export type HideoutKind =
   | 'haystack'
   | 'clam';
 
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
 export interface AudioSettings {
   musicVol: number;
   voiceVol: number;
   sfxVol: number;
   profiSoundHints: boolean;
   tiltShiftEnabled?: boolean;
+  graphicsQuality?: GraphicsQuality;
 }
 
 export interface BonusTarget {

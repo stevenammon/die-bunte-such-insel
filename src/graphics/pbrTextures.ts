@@ -425,6 +425,17 @@ const SURFACE_SPECS: Record<PbrSurfaceKind, SurfaceSpec> = {
   },
 };
 
+interface BaseCanvasSet {
+  albedoCanvas: HTMLCanvasElement;
+  normalCanvas: HTMLCanvasElement;
+  roughCanvas: HTMLCanvasElement;
+  albedoTextures: THREE.CanvasTexture[];
+  normalTextures: THREE.CanvasTexture[];
+  roughTextures: THREE.CanvasTexture[];
+}
+
+const baseCanvasCache = new Map<PbrSurfaceKind, BaseCanvasSet>();
+
 function loadScanImage(url: string): Promise<HTMLImageElement | null> {
   if (typeof window === 'undefined' || typeof Image === 'undefined') {
     return Promise.resolve(null);
@@ -443,9 +454,9 @@ function loadScanImage(url: string): Promise<HTMLImageElement | null> {
   return p;
 }
 
-function upgradeCanvasWithScan(
+function upgradeBaseCanvasWithScan(
   canvas: HTMLCanvasElement,
-  tex: THREE.CanvasTexture,
+  textures: THREE.CanvasTexture[],
   url: string | undefined,
   isAlbedo: boolean,
   kind: PbrSurfaceKind,
@@ -458,7 +469,6 @@ function upgradeCanvasWithScan(
 
     ctx.save();
     if (isAlbedo) {
-      // Gently lift dark photogrammetry scans so Three.js tint & vertex colors stay vibrant
       const bright =
         kind === 'wood' || kind === 'bark'
           ? 1.55
@@ -469,24 +479,23 @@ function upgradeCanvasWithScan(
     }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     ctx.restore();
-    tex.needsUpdate = true;
+    for (const tex of textures) {
+      tex.needsUpdate = true;
+    }
   });
 }
 
-export function getPbrTextureSet(
-  kind: PbrSurfaceKind,
-  repeatOverride?: [number, number],
-): PbrTextureSet | null {
-  if (typeof document === 'undefined') return null;
-
-  const key = repeatOverride
-    ? `${kind}:${repeatOverride[0]}x${repeatOverride[1]}`
-    : kind;
-  const cached = textureSetCache.get(key);
-  if (cached) return cached;
+function getOrCreateBaseCanvases(kind: PbrSurfaceKind): BaseCanvasSet | null {
+  const existing = baseCanvasCache.get(kind);
+  if (existing) return existing;
 
   const spec = SURFACE_SPECS[kind];
-  const size = spec.size;
+  // Use crisp 256px base canvases on mobile/low quality (4x less CPU & VRAM) and 512px on desktop
+  const isSmallGpu =
+    typeof window !== 'undefined' &&
+    Math.min(window.innerWidth, window.innerHeight) < 820;
+  const size = isSmallGpu ? Math.min(256, spec.size) : spec.size;
+
   const albedoCanvas = makeCanvas(size);
   const roughCanvas = makeCanvas(size);
   if (!albedoCanvas || !roughCanvas) return null;
@@ -527,21 +536,53 @@ export function getPbrTextureSet(
   const normalCanvas = buildNormalFromHeight(height, size, spec.normalStrength);
   if (!normalCanvas) return null;
 
-  const rep = repeatOverride ?? spec.repeat;
-  const set: PbrTextureSet = {
-    map: configureTexture(albedoCanvas, rep[0], rep[1], true),
-    normalMap: configureTexture(normalCanvas, rep[0], rep[1], false),
-    roughnessMap: configureTexture(roughCanvas, rep[0], rep[1], false),
+  const base: BaseCanvasSet = {
+    albedoCanvas,
+    normalCanvas,
+    roughCanvas,
+    albedoTextures: [],
+    normalTextures: [],
+    roughTextures: [],
   };
+  baseCanvasCache.set(kind, base);
 
-  // Seamlessly swap in real CC0 Poly Haven photogrammetry scans when configured!
+  // Seamlessly swap in real CC0 Poly Haven photogrammetry scans once per surface kind!
   const scan = EMBEDDED_SCAN_MANIFEST[kind];
   if (scan) {
-    upgradeCanvasWithScan(albedoCanvas, set.map, scan.map, true, kind);
-    upgradeCanvasWithScan(normalCanvas, set.normalMap, scan.normalMap, false, kind);
-    upgradeCanvasWithScan(roughCanvas, set.roughnessMap, scan.roughnessMap, false, kind);
+    upgradeBaseCanvasWithScan(albedoCanvas, base.albedoTextures, scan.map, true, kind);
+    upgradeBaseCanvasWithScan(normalCanvas, base.normalTextures, scan.normalMap, false, kind);
+    upgradeBaseCanvasWithScan(roughCanvas, base.roughTextures, scan.roughnessMap, false, kind);
   }
 
+  return base;
+}
+
+export function getPbrTextureSet(
+  kind: PbrSurfaceKind,
+  repeatOverride?: [number, number],
+): PbrTextureSet | null {
+  if (typeof document === 'undefined') return null;
+
+  const key = repeatOverride
+    ? `${kind}:${repeatOverride[0]}x${repeatOverride[1]}`
+    : kind;
+  const cached = textureSetCache.get(key);
+  if (cached) return cached;
+
+  const base = getOrCreateBaseCanvases(kind);
+  if (!base) return null;
+
+  const spec = SURFACE_SPECS[kind];
+  const rep = repeatOverride ?? spec.repeat;
+  const map = configureTexture(base.albedoCanvas, rep[0], rep[1], true);
+  const normalMap = configureTexture(base.normalCanvas, rep[0], rep[1], false);
+  const roughnessMap = configureTexture(base.roughCanvas, rep[0], rep[1], false);
+
+  base.albedoTextures.push(map);
+  base.normalTextures.push(normalMap);
+  base.roughTextures.push(roughnessMap);
+
+  const set: PbrTextureSet = { map, normalMap, roughnessMap };
   textureSetCache.set(key, set);
   return set;
 }

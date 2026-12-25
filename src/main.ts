@@ -3,8 +3,12 @@ import { SoundManager } from './game/audio';
 import { ConfettiOverlay } from './game/confetti';
 import { GameEngine } from './game/engine';
 import { GameState } from './game/state';
+import {
+  getDefaultGraphicsQuality,
+  setActiveGraphicsQuality,
+} from './graphics/performanceProfile';
 import { LEVELS } from './objects/catalog';
-import type { Difficulty, TimeOfDay } from './types/game';
+import type { Difficulty, GraphicsQuality, TimeOfDay } from './types/game';
 import {
   installGlobalErrorHandlers,
   showErrorBanner,
@@ -293,9 +297,28 @@ function bootstrap(): void {
       state.setSettingsOpen(false);
     },
     onAudioSettingsChange: (patch) => {
+      const prevQuality: GraphicsQuality =
+        state.getSnapshot().audioSettings.graphicsQuality ??
+        getDefaultGraphicsQuality();
       const updated = state.updateAudioSettings(patch);
       sound.applySettings(updated);
       engine?.setTiltShiftEnabled(updated.tiltShiftEnabled !== false);
+      if (patch.graphicsQuality && patch.graphicsQuality !== prevQuality) {
+        const nextQuality = patch.graphicsQuality;
+        setActiveGraphicsQuality(nextQuality);
+        engine?.setGraphicsQuality(nextQuality);
+        // Reload current world cleanly when toggling mobile ('low') so water resolution,
+        // particle density, and scanned landmark props adapt immediately.
+        if (prevQuality === 'low' || nextQuality === 'low') {
+          syncEngineLevel();
+        }
+        const labels: Record<GraphicsQuality, string> = {
+          low: '⚡ Grafik: Schnell (Handy)',
+          medium: '⚖️ Grafik: Ausgewogen',
+          high: '✨ Grafik: Ultra (PC)',
+        };
+        hud.showToast(labels[nextQuality]);
+      }
     },
     onResetAllProgress: () => {
       sound.playClick();
@@ -336,6 +359,11 @@ function bootstrap(): void {
   });
 
   // 2. Initialize 3D WebGL Engine safely (errors never break UI interactivity)
+  const initialQuality =
+    state.getSnapshot().audioSettings.graphicsQuality ??
+    getDefaultGraphicsQuality();
+  setActiveGraphicsQuality(initialQuality);
+
   const canvasContainer = document.getElementById('game-canvas-container');
   if (canvasContainer) {
     try {

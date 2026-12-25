@@ -4,6 +4,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import type { TimeOfDay, WorldId } from '../types/game';
 import { getSoftCloudTexture, getWaterNormalTexture } from './pbrTextures';
+import { getActiveGraphicsQuality } from './performanceProfile';
 
 import hdriManifestData from '../../public/hdri/manifest.json';
 
@@ -465,10 +466,13 @@ export function createPhotorealWater(
   const normalTex = getWaterNormalTexture();
 
   if (typeof document !== 'undefined' && normalTex) {
-    const geo = new THREE.CircleGeometry(radius, 64);
+    const quality = getActiveGraphicsQuality();
+    const waterRes =
+      quality === 'low' ? (radius < 20 ? 128 : 256) : quality === 'medium' ? 384 : 512;
+    const geo = new THREE.CircleGeometry(radius, quality === 'low' ? 40 : 64);
     const water = new Water(geo, {
-      textureWidth: 512,
-      textureHeight: 512,
+      textureWidth: waterRes,
+      textureHeight: waterRes,
       waterNormals: normalTex,
       sunDirection: sunDirection.clone().normalize(),
       sunColor: 0xfff8de,

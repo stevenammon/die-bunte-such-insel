@@ -1,5 +1,11 @@
 import type { GameSnapshot } from '../game/state';
-import type { AudioSettings, Difficulty, WorldConfig } from '../types/game';
+import { getDefaultGraphicsQuality } from '../graphics/performanceProfile';
+import type {
+  AudioSettings,
+  Difficulty,
+  GraphicsQuality,
+  WorldConfig,
+} from '../types/game';
 
 export interface OverlayActions {
   onStartGame: () => void;
@@ -34,6 +40,9 @@ export class OverlaysController {
   private readonly volMusicVal = document.getElementById('vol-music-val');
   private readonly volVoiceVal = document.getElementById('vol-voice-val');
   private readonly volSfxVal = document.getElementById('vol-sfx-val');
+  private readonly selGraphicsQuality = document.getElementById(
+    'sel-graphics-quality',
+  ) as HTMLSelectElement | null;
   private readonly chkProfiSound = document.getElementById(
     'chk-profi-sound',
   ) as HTMLInputElement | null;
@@ -91,6 +100,12 @@ export class OverlaysController {
     this.volSfx?.addEventListener('input', () => {
       const val = Number(this.volSfx?.value ?? 100) / 100;
       this.actions.onAudioSettingsChange({ sfxVol: val });
+    });
+    this.selGraphicsQuality?.addEventListener('change', () => {
+      const val = this.selGraphicsQuality?.value as GraphicsQuality | undefined;
+      if (val === 'low' || val === 'medium' || val === 'high') {
+        this.actions.onAudioSettingsChange({ graphicsQuality: val });
+      }
     });
     this.chkProfiSound?.addEventListener('change', () => {
       this.actions.onAudioSettingsChange({
@@ -225,6 +240,10 @@ export class OverlaysController {
     if (this.volMusicVal) this.volMusicVal.textContent = `${mPct}%`;
     if (this.volVoiceVal) this.volVoiceVal.textContent = `${vPct}%`;
     if (this.volSfxVal) this.volSfxVal.textContent = `${sPct}%`;
+    if (this.selGraphicsQuality) {
+      this.selGraphicsQuality.value =
+        snapshot.audioSettings.graphicsQuality ?? getDefaultGraphicsQuality();
+    }
     if (this.chkProfiSound) {
       this.chkProfiSound.checked = snapshot.audioSettings.profiSoundHints;
     }
