@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import voiceManifest from '../public/voice/manifest.json';
 import {
   measureLocalBox,
   resolveSafePlacement,
 } from '../src/game/antiClipping';
+import { selectBestGermanVoice, SoundManager } from '../src/game/audio';
 import { BackgroundMusicPlayer, WORLD_SOUNDSCAPES } from '../src/game/music';
 import { GameState } from '../src/game/state';
 import { normalizeLoadedModel } from '../src/objects/assetLoader';
@@ -235,5 +237,46 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     const seedBefore = state.getSnapshot().roundSeed;
     state.resetCurrentLevel(true);
     expect(state.getSnapshot().roundSeed).toBe(seedBefore + 1);
+  });
+
+  it('stellt vollständige deutsche Neural-Sprachclips und smartes Fallback-Stimmenranking bereit', () => {
+    const manifest = voiceManifest as Record<string, string>;
+
+    const requiredKeys = [
+      'praise_0',
+      'praise_1',
+      'praise_2',
+      'praise_3',
+      'praise_4',
+      'seek_0',
+      'seek_1',
+      'here_0',
+      'reshuffle',
+      ...LEVELS.flatMap((l) => [`world_${l.id}`, `win_${l.id}`]),
+      ...ALL_OBJECT_SPECS.map((item) => `item_${item.id}`),
+    ];
+
+    for (const key of requiredKeys) {
+      const rel = manifest[key];
+      expect(rel, `Fehlender Voice-Clip im Manifest: ${key}`).toBeDefined();
+      expect(rel).toBe(`./voice/${key}.mp3`);
+    }
+
+    // Verify smart Web Speech API fallback prefers Natural/Neural over robotic localService
+    const mockVoices = [
+      { name: 'Microsoft Hedda - German (Germany)', lang: 'de-DE', localService: true },
+      { name: 'eSpeak German', lang: 'de-DE', localService: true },
+      { name: 'Microsoft Katja Online (Natural) - German', lang: 'de-DE', localService: false },
+      { name: 'Google Deutsch', lang: 'de-DE', localService: false },
+    ] as unknown as SpeechSynthesisVoice[];
+
+    const chosen = selectBestGermanVoice(mockVoices);
+    expect(chosen?.name).toContain('Natural');
+
+    // Headless safety
+    const sm = new SoundManager();
+    expect(() => sm.speakFoundItem('car', 'Rotes Auto')).not.toThrow();
+    expect(() => sm.speakWorldWelcome('island', 'Sonnige Spiel-Insel')).not.toThrow();
+    expect(() => sm.cancelSpeech()).not.toThrow();
   });
 });

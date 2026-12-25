@@ -1,11 +1,86 @@
+import voiceManifestJson from '../../public/voice/manifest.json';
 import type { WorldId } from '../types/game';
 import { BackgroundMusicPlayer } from './music';
+
+type VoiceManifest = Record<string, string>;
+
+const VOICE_MANIFEST: VoiceManifest = voiceManifestJson;
+const PRAISE_KEYS = ['praise_0', 'praise_1', 'praise_2', 'praise_3', 'praise_4'] as const;
+const SEEK_KEYS = ['seek_0', 'seek_1'] as const;
+
+/**
+ * Scores available Web Speech API voices so modern Neural / Natural / Enhanced /
+ * Google voices always beat robotic offline legacy voices (like eSpeak / Hedda).
+ */
+export function selectBestGermanVoice(
+  voices: readonly SpeechSynthesisVoice[],
+): SpeechSynthesisVoice | null {
+  const germanVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('de'));
+  if (germanVoices.length === 0) return null;
+
+  const scoreVoice = (v: SpeechSynthesisVoice): number => {
+    const name = v.name.toLowerCase();
+    const lang = v.lang.toLowerCase();
+    let score = lang === 'de-de' ? 20 : 10;
+
+    if (name.includes('natural') || name.includes('neural')) score += 100;
+    if (name.includes('google')) score += 85;
+    if (name.includes('premium') || name.includes('enhanced')) score += 75;
+    if (name.includes('online')) score += 55;
+    if (
+      name.includes('tanja') ||
+      name.includes('katja') ||
+      name.includes('amala') ||
+      name.includes('seraphina') ||
+      name.includes('vicki') ||
+      name.includes('petra') ||
+      name.includes('anna')
+    ) {
+      score += 25;
+    }
+    if (
+      name.includes('espeak') ||
+      name.includes('compact') ||
+      name.includes('mbrola') ||
+      name.includes('festival') ||
+      name.includes('hedda')
+    ) {
+      score -= 45;
+    }
+    if (!v.localService) score += 12;
+    return score;
+  };
+
+  let best = germanVoices[0];
+  let bestScore = scoreVoice(best);
+  for (let i = 1; i < germanVoices.length; i++) {
+    const candidate = germanVoices[i];
+    const s = scoreVoice(candidate);
+    if (s > bestScore) {
+      best = candidate;
+      bestScore = s;
+    }
+  }
+  return best;
+}
 
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private muted = false;
   private readonly music = new BackgroundMusicPlayer();
   private pendingWorldMusic: WorldId | null = null;
+
+  // Studio neural voiceover clip player (public/voice/manifest.json)
+  private voiceBufferCache = new Map<string, Promise<AudioBuffer | null>>();
+  private activeVoiceSources: AudioBufferSourceNode[] = [];
+  private activeHtmlAudio: HTMLAudioElement | null = null;
+  private voiceSequenceGen = 0;
+  private praiseCursor = 0;
+  private seekCursor = 0;
+
+  // Cached smart fallback voice for Web Speech API
+  private cachedBestVoice: SpeechSynthesisVoice | null = null;
+  private voicesListenerAttached = false;
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -21,6 +96,7 @@ export class SoundManager {
 
   unlock(): void {
     try {
+      this.attachVoicesListener();
       if (!this.ctx) {
         const AudioCtor =
           window.AudioContext ||
@@ -55,10 +131,246 @@ export class SoundManager {
   }
 
   /**
-   * Kid-friendly German voice readout via Web Speech API (zero external deps,
-   * respects mute, cancels overlapping speech cleanly on rapid taps).
+   * Quietly warms up common studio voice clips for the active world so responses feel instant.
+   */
+  preloadWorldVoices(worldId: WorldId, itemIds: readonly string[]): void {
+    if (typeof fetch === 'undefined' || !this.ctx) return;
+    const keys = [
+      `world_${worldId}`,
+      `win_${worldId}`,
+      ...PRAISE_KEYS.slice(0, 3),
+      ...SEEK_KEYS,
+      'here_0',
+      ...itemIds.slice(0, 6).map((id) => `item_${id}`),
+    ];
+    for (const key of keys) {
+      const url = VOICE_MANIFEST[key];
+      if (url) {
+        void this.loadVoiceBuffer(url);
+      }
+    }
+  }
+
+  speakFoundItem(itemId: string, itemName: string): void {
+    const praiseKey = PRAISE_KEYS[this.praiseCursor % PRAISE_KEYS.length];
+    this.praiseCursor += 1;
+    void this.speakClips([praiseKey, `item_${itemId}`], `Super! ${itemName} gefunden!`);
+  }
+
+  speakSeekItem(itemId: string, itemName: string): void {
+    const seekKey = SEEK_KEYS[this.seekCursor % SEEK_KEYS.length];
+    this.seekCursor += 1;
+    void this.speakClips([seekKey, `item_${itemId}`], `Such mal ${itemName}!`);
+  }
+
+  speakHereItem(itemId: string, itemName: string): void {
+    void this.speakClips(['here_0', `item_${itemId}`], `Schau mal hier! ${itemName}!`);
+  }
+
+  speakWorldWelcome(worldId: WorldId, worldName: string): void {
+    void this.speakClips([`world_${worldId}`], `Willkommen in ${worldName}!`);
+  }
+
+  speakWorldWin(worldId: WorldId, worldName: string): void {
+    void this.speakClips(
+      [`win_${worldId}`],
+      `Hurra! Du hast alle Schätze in ${worldName} gefunden!`,
+    );
+  }
+
+  speakReshuffle(): void {
+    void this.speakClips(['reshuffle'], 'Alle Schätze sind neu versteckt!');
+  }
+
+  /**
+   * Plays one or more neural studio voice clips seamlessly in order via Web Audio
+   * (with HTMLAudioElement fallback), falling back to smart Web Speech API only if offline.
+   */
+  async speakClips(keys: readonly string[], fallbackText: string): Promise<void> {
+    if (this.muted) return;
+    this.unlock();
+
+    const gen = ++this.voiceSequenceGen;
+    this.stopActiveVoiceBuffers();
+    this.cancelBrowserSpeech();
+
+    const urls = keys
+      .map((k) => VOICE_MANIFEST[k])
+      .filter((u): u is string => Boolean(u));
+
+    if (urls.length === keys.length) {
+      // 1. Primary path: Web Audio API decoded buffers (zero-gap sequencing)
+      if (this.ctx && typeof fetch !== 'undefined') {
+        try {
+          const buffers = await Promise.all(urls.map((u) => this.loadVoiceBuffer(u)));
+          if (gen !== this.voiceSequenceGen || this.muted || !this.ctx) return;
+
+          if (buffers.every((b): b is AudioBuffer => b !== null)) {
+            this.playVoiceBufferSequence(buffers);
+            return;
+          }
+        } catch {
+          // Fall through to HTMLAudioElement
+        }
+      }
+
+      // 2. Secondary path: HTMLAudioElement playback (works even when fetch is restricted)
+      if (typeof Audio !== 'undefined' && gen === this.voiceSequenceGen && !this.muted) {
+        const played = await this.playHtmlAudioSequence(urls, gen);
+        if (played) return;
+      }
+    }
+
+    if (gen !== this.voiceSequenceGen || this.muted) return;
+    this.speakBrowserFallback(fallbackText);
+  }
+
+  /**
+   * Direct speech helper (uses smart Web Speech API selection with natural pitch).
    */
   speak(text: string): void {
+    if (this.muted) return;
+    this.voiceSequenceGen += 1;
+    this.stopActiveVoiceBuffers();
+    this.speakBrowserFallback(text);
+  }
+
+  cancelSpeech(): void {
+    this.voiceSequenceGen += 1;
+    this.stopActiveVoiceBuffers();
+    this.cancelBrowserSpeech();
+  }
+
+  private playHtmlAudioSequence(urls: readonly string[], gen: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      let idx = 0;
+      const playNext = () => {
+        if (gen !== this.voiceSequenceGen || this.muted) {
+          resolve(true);
+          return;
+        }
+        if (idx >= urls.length) {
+          this.activeHtmlAudio = null;
+          resolve(true);
+          return;
+        }
+        const audio = new Audio(urls[idx]);
+        audio.volume = 0.95;
+        this.activeHtmlAudio = audio;
+        this.music.duckTemporarily(1800);
+
+        audio.onended = () => {
+          idx += 1;
+          playNext();
+        };
+        audio.onerror = () => {
+          this.activeHtmlAudio = null;
+          resolve(false);
+        };
+        audio.play().catch(() => {
+          this.activeHtmlAudio = null;
+          resolve(false);
+        });
+      };
+      playNext();
+    });
+  }
+
+  private playVoiceBufferSequence(buffers: readonly AudioBuffer[]): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    let cursor = ctx.currentTime + 0.03;
+    let totalDur = 0;
+
+    for (let i = 0; i < buffers.length; i++) {
+      const buf = buffers[i];
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.95, cursor);
+
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(cursor);
+      this.activeVoiceSources.push(src);
+
+      src.onended = () => {
+        const idx = this.activeVoiceSources.indexOf(src);
+        if (idx >= 0) this.activeVoiceSources.splice(idx, 1);
+      };
+
+      const gap = i < buffers.length - 1 ? 0.08 : 0;
+      cursor += buf.duration + gap;
+      totalDur += buf.duration + gap;
+    }
+
+    this.music.duckTemporarily(Math.max(1200, Math.round(totalDur * 1000 + 350)));
+  }
+
+  private stopActiveVoiceBuffers(): void {
+    for (const src of this.activeVoiceSources) {
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {
+        // Ignore already stopped source
+      }
+    }
+    this.activeVoiceSources = [];
+
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.pause();
+        this.activeHtmlAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      this.activeHtmlAudio = null;
+    }
+  }
+
+  private async loadVoiceBuffer(url: string): Promise<AudioBuffer | null> {
+    if (!this.ctx || typeof fetch === 'undefined') return null;
+    let cached = this.voiceBufferCache.get(url);
+    if (!cached) {
+      const ctx = this.ctx;
+      cached = (async () => {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          const arr = await res.arrayBuffer();
+          return await ctx.decodeAudioData(arr);
+        } catch {
+          return null;
+        }
+      })();
+      this.voiceBufferCache.set(url, cached);
+    }
+    return cached;
+  }
+
+  private attachVoicesListener(): void {
+    if (
+      this.voicesListenerAttached ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    ) {
+      return;
+    }
+    this.voicesListenerAttached = true;
+    const refresh = () => {
+      try {
+        this.cachedBestVoice = selectBestGermanVoice(window.speechSynthesis.getVoices());
+      } catch {
+        // Ignore
+      }
+    };
+    refresh();
+    window.speechSynthesis.addEventListener?.('voiceschanged', refresh);
+  }
+
+  private speakBrowserFallback(text: string): void {
     if (this.muted) return;
     try {
       if (
@@ -68,29 +380,31 @@ export class SoundManager {
       ) {
         return;
       }
+      this.attachVoicesListener();
       const synth = window.speechSynthesis;
       synth.cancel();
+
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'de-DE';
-      utter.rate = 0.96;
-      utter.pitch = 1.08;
+      // Keep natural pitch (1.0) so voices never sound tinny or robotic
+      utter.rate = 0.98;
+      utter.pitch = 1.0;
       utter.volume = 0.92;
 
-      const voices = synth.getVoices();
-      const german =
-        voices.find((v) => v.lang.toLowerCase().startsWith('de') && v.localService) ??
-        voices.find((v) => v.lang.toLowerCase().startsWith('de'));
-      if (german) {
-        utter.voice = german;
+      const best =
+        this.cachedBestVoice ?? selectBestGermanVoice(synth.getVoices());
+      if (best) {
+        this.cachedBestVoice = best;
+        utter.voice = best;
       }
-      this.music.duckTemporarily(1500);
+      this.music.duckTemporarily(1600);
       synth.speak(utter);
     } catch {
       // Speech synthesis is optional
     }
   }
 
-  cancelSpeech(): void {
+  private cancelBrowserSpeech(): void {
     try {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();

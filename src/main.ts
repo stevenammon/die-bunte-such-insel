@@ -99,13 +99,13 @@ function bootstrap(): void {
       hud.showToast(
         `✨ Lichtstrahl an! ${chosen.emoji} ${chosen.name} liegt ${dirText}!`,
       );
-      sound.speak(`Such mal ${chosen.name}!`);
+      sound.speakSeekItem(chosen.id, chosen.name);
       startHintCooldown(4);
     } else {
       state.setHint(chosen.id, 2);
       engine?.focusHint(chosen.id, 'fly');
       hud.showToast(`Schau mal nach: ${chosen.emoji} ${chosen.name}!`);
-      sound.speak(`Hier ist ${chosen.name}!`);
+      sound.speakHereItem(chosen.id, chosen.name);
       startHintCooldown(snap.difficulty === 'knifflig' ? 8 : 3);
     }
   };
@@ -132,10 +132,10 @@ function bootstrap(): void {
       if (!item) return;
 
       // Always read the item name aloud for the 4-year-old!
-      sound.speak(`Such mal ${item.name}!`);
       if (snap.hintCooldown <= 0) {
         triggerHint(itemId);
       } else {
+        sound.speakSeekItem(item.id, item.name);
         hud.showToast(`🔍 Gesucht: ${item.emoji} ${item.name}`);
       }
     },
@@ -150,7 +150,7 @@ function bootstrap(): void {
       state.resetCurrentLevel(true);
       syncEngineLevel();
       hud.showToast('🔄 Alle Schätze neu versteckt!');
-      sound.speak('Alle Schätze sind neu versteckt!');
+      sound.speakReshuffle();
     },
     onCycleTimeOfDay: () => {
       sound.playClick();
@@ -177,8 +177,12 @@ function bootstrap(): void {
       state.startGame();
       const level = state.getCurrentLevel();
       sound.playMusicForWorld(level.id);
+      sound.preloadWorldVoices(
+        level.id,
+        level.items.map((i) => i.id),
+      );
       hud.showToast(`Los geht's in „${level.name}“! 🎉`);
-      sound.speak(`Willkommen in ${level.name}!`);
+      sound.speakWorldWelcome(level.id, level.name);
     },
     onSelectLevel: (idx, closeOverlay) => {
       sound.playClick();
@@ -191,7 +195,11 @@ function bootstrap(): void {
       if (state.getSnapshot().gameStarted) {
         const level = state.getCurrentLevel();
         sound.playMusicForWorld(level.id);
-        sound.speak(level.name);
+        sound.preloadWorldVoices(
+          level.id,
+          level.items.map((i) => i.id),
+        );
+        sound.speakWorldWelcome(level.id, level.name);
       }
     },
     onSelectDifficulty: handleSelectDifficulty,
@@ -208,8 +216,12 @@ function bootstrap(): void {
       syncEngineLevel();
       const level = state.getCurrentLevel();
       sound.playMusicForWorld(level.id);
+      sound.preloadWorldVoices(
+        level.id,
+        level.items.map((i) => i.id),
+      );
       hud.showToast(`Auf geht's nach „${level.name}“! 🚀`);
-      sound.speak(`Auf geht's in ${level.name}!`);
+      sound.speakWorldWelcome(level.id, level.name);
     },
     onOpenLevelsFromWin: () => {
       sound.playClick();
@@ -244,16 +256,14 @@ function bootstrap(): void {
           );
 
           if (res.wonLevel) {
-            const worldName = state.getCurrentLevel().name;
+            const currentWorld = state.getCurrentLevel();
             window.setTimeout(() => {
               sound.playFanfare();
               confetti?.celebration();
-              sound.speak(
-                `Hurra! Du hast alle Schätze in ${worldName} gefunden!`,
-              );
+              sound.speakWorldWin(currentWorld.id, currentWorld.name);
             }, 350);
           } else {
-            sound.speak(`Super! ${target.spec.name} gefunden!`);
+            sound.speakFoundItem(target.spec.id, target.spec.name);
           }
         },
         onPropTapped: (obstacleId) => {

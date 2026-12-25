@@ -1,3 +1,4 @@
+import audioManifestJson from '../../public/audio/manifest.json';
 import type { WorldId } from '../types/game';
 
 export type GenerativeVoiceKind =
@@ -226,7 +227,6 @@ export class BackgroundMusicPlayer {
   private activeAmbience: ActiveAmbienceHandle | null = null;
   private activeExternal: ActiveExternalTrack | null = null;
   private externalAudioCache = new Map<string, Promise<AudioBuffer | null>>();
-  private audioManifestPromise: Promise<AudioManifest> | null = null;
 
   private currentWorld: WorldId | null = null;
   private currentChordIdx = 0;
@@ -383,22 +383,6 @@ export class BackgroundMusicPlayer {
     void this.tryStartExternalTrack(worldId, generation);
   }
 
-  private async loadAudioManifest(): Promise<AudioManifest> {
-    if (typeof fetch === 'undefined') return {};
-    if (!this.audioManifestPromise) {
-      this.audioManifestPromise = (async () => {
-        try {
-          const res = await fetch('./audio/manifest.json', { cache: 'no-cache' });
-          if (!res.ok) return {};
-          return (await res.json()) as AudioManifest;
-        } catch {
-          return {};
-        }
-      })();
-    }
-    return this.audioManifestPromise;
-  }
-
   private async loadExternalBuffer(url: string): Promise<AudioBuffer | null> {
     if (!this.ctx || typeof fetch === 'undefined') return null;
     let cached = this.externalAudioCache.get(url);
@@ -423,7 +407,7 @@ export class BackgroundMusicPlayer {
     worldId: WorldId,
     generation: number,
   ): Promise<void> {
-    const manifest = await this.loadAudioManifest();
+    const manifest = audioManifestJson as AudioManifest;
     const url = manifest[worldId];
     if (!url || !this.ctx || !this.masterGain) return;
 
