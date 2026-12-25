@@ -19,9 +19,9 @@
       href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-2fEW6Iml.js"></script>
+    <script type="module" crossorigin src="./assets/index-CmHFEtu6.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-CMV8TG-a.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DJBNFCwM.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-C5q17O-n.css">
   </head>
   <body>
     <!-- Sichtbares Fehlerbanner (nur bei WebGL-/Laufzeitproblemen) -->
@@ -31,6 +31,16 @@
     <div id="game-canvas-container" aria-label="3D Such-Welt"></div>
     <canvas id="confetti-canvas" aria-hidden="true"></canvas>
 
+    <!-- Foto-Safari Kamera-Sucher & Auslöser-Blitz (pointer-events: none) -->
+    <div id="safari-viewfinder" class="safari-viewfinder hidden" aria-hidden="true">
+      <div class="vf-corner vf-tl"></div>
+      <div class="vf-corner vf-tr"></div>
+      <div class="vf-corner vf-bl"></div>
+      <div class="vf-corner vf-br"></div>
+      <div class="vf-badge">📸 FOTO-SAFARI – Tippe auf Schätze für 3D-Fotos!</div>
+    </div>
+    <div id="shutter-flash" class="shutter-flash" aria-hidden="true"></div>
+
     <!-- Oberes HUD -->
     <header id="hud-top">
       <div class="status-row">
@@ -38,6 +48,10 @@
           <span id="world-emoji">🏝️</span>
           <span id="world-title">Sonnige Spiel-Insel</span>
           <span class="counter-badge" id="progress-badge">0 / 10</span>
+        </div>
+        <div class="hud-live-pills">
+          <div class="blitz-pill hidden" id="blitz-pill" aria-live="polite">⏱️ 60s · ⭐ 0</div>
+          <div class="combo-pill hidden" id="combo-pill" aria-live="polite">🔥 2× Kombo!</div>
         </div>
         <div
           class="diff-toggle"
@@ -66,6 +80,9 @@
     <!-- Untere Aktionsleiste -->
     <nav id="hud-bottom" aria-label="Spielsteuerung">
       <button type="button" class="toy-btn btn-hint" id="btn-hint">💡 Tipp</button>
+      <button type="button" class="toy-btn btn-mode" id="btn-mode" title="Spielmodus wechseln">
+        🔍 Klassisch
+      </button>
       <button type="button" class="toy-btn btn-level" id="btn-levels">🗺️ Welten</button>
       <button type="button" class="toy-btn btn-reset" id="btn-reset">🔄 Neu</button>
       <button
@@ -120,9 +137,19 @@
         <div class="modal-emoji">🏝️🦕🐠</div>
         <h1 class="modal-title">Die bunte Such-Insel</h1>
         <p class="modal-subtitle">
-          Entdecke <strong>9 bunte 3D-Welten</strong>, öffne raschelnde Verstecke und finde alle
-          <strong>94 Schätze</strong> + 9 geheime Gold-Eier!
+          Entdecke <strong>9 lebendige 3D-Welten</strong> mit Mini-Rätseln, Ausgraben, Ausreißern &amp; 4 Spielmodi!
         </p>
+        <div
+          class="mode-toggle"
+          id="start-mode-toggle"
+          role="group"
+          aria-label="Spielmodus wählen"
+        >
+          <button type="button" class="mode-btn active" data-mode="classic">🔍 Klassisch</button>
+          <button type="button" class="mode-btn" data-mode="quatsch">🤪 Quatsch</button>
+          <button type="button" class="mode-btn" data-mode="blitz">⏱️ Blitz 60s</button>
+          <button type="button" class="mode-btn" data-mode="safari">📸 Foto-Safari</button>
+        </div>
         <div
           class="diff-toggle modal-diff"
           id="modal-diff-toggle"
@@ -153,8 +180,19 @@
         <div class="modal-emoji">🗺️</div>
         <h2 class="modal-title">Wähle deine Welt</h2>
         <p class="modal-subtitle">
-          In welcher der 9 3D-Welten möchtest du jetzt auf Schatzsuche gehen?
+          In welcher der 9 3D-Welten möchtest du jetzt spielen?
         </p>
+        <div
+          class="mode-toggle"
+          id="levels-mode-toggle"
+          role="group"
+          aria-label="Spielmodus wechseln"
+        >
+          <button type="button" class="mode-btn active" data-mode="classic">🔍 Klassisch</button>
+          <button type="button" class="mode-btn" data-mode="quatsch">🤪 Quatsch</button>
+          <button type="button" class="mode-btn" data-mode="blitz">⏱️ Blitz 60s</button>
+          <button type="button" class="mode-btn" data-mode="safari">📸 Foto-Safari</button>
+        </div>
         <div class="level-grid" id="modal-level-grid"></div>
         <button type="button" class="toy-btn btn-reset" id="btn-close-levels">
           Zurück zum Spiel
