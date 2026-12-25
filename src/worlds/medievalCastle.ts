@@ -14,6 +14,13 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createHaystack,
+  createMarketStall,
+  createMedievalCart,
+  createStoneWallSegment,
+  createWoodenCrateStack,
+} from './shared/clutterProps';
+import {
   createBarrel,
   createCoastalCliffCluster,
   createOakTree,
@@ -248,6 +255,35 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   const barrel = createBarrel(1.0);
   barrel.position.set(-3.1, getGroundY(-3.1, 3.6) - 0.04, 3.6);
   b.addObstacle('castle-barrel', barrel);
+
+  // Dense Medieval Wimmelbild cover props (market stall, cart, haystacks, stone wall, crates)
+  const stall = createMarketStall(0x2b507c);
+  stall.position.set(2.8, getGroundY(2.8, -1.2) - 0.04, -1.2);
+  stall.rotation.y = -0.65;
+  b.addObstacle('castle-market-stall', stall);
+
+  const cart = createMedievalCart(0.95);
+  cart.position.set(-2.3, getGroundY(-2.3, 1.9) - 0.04, 1.9);
+  cart.rotation.y = 0.55;
+  b.addObstacle('castle-cart', cart);
+
+  const hay1 = createHaystack(0.95);
+  hay1.position.set(-3.8, getGroundY(-3.8, -1.4) - 0.04, -1.4);
+  b.addObstacle('castle-haystack-1', hay1);
+
+  const hay2 = createHaystack(0.82);
+  hay2.position.set(4.2, getGroundY(4.2, 3.3) - 0.04, 3.3);
+  b.addObstacle('castle-haystack-2', hay2);
+
+  const crates = createWoodenCrateStack(0.84);
+  crates.position.set(1.8, getGroundY(1.8, 3.8) - 0.04, 3.8);
+  crates.rotation.y = 0.3;
+  b.addObstacle('castle-crates', crates);
+
+  const wallSeg = createStoneWallSegment(2.2, 0.92);
+  wallSeg.position.set(-1.7, getGroundY(-1.7, 4.7) - 0.04, 4.7);
+  wallSeg.rotation.y = 0.28;
+  b.addObstacle('castle-wall-seg', wallSeg);
 
   for (const [i, [x, z, s]] of (
     [

@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { createInstancedPebbles } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createSpaceCargoPod,
+  createSpaceFuelTanks,
+  createStoneWallSegment,
+} from './shared/clutterProps';
+import {
   createOrganicIslandTerrain,
   createRock,
   WorldSceneBuilder,
@@ -213,12 +218,35 @@ export function buildSpaceStationWorld(): BuiltWorld {
       [-2.4, 4.9, 0.95],
       [1.4, -5.5, 1.1],
       [-5.6, -1.5, 0.88],
+      [4.5, 4.3, 0.95],
+      [-4.6, 3.8, 0.9],
     ] as [number, number, number][]
   ).entries()) {
     const r = createRock(s, 0x6c727e);
     r.position.set(x, getGroundY(x, z) - 0.08, z);
     b.addObstacle(`moon-rock-${i}`, r);
   }
+
+  // Dense Lunar Station Wimmelbild cover modules
+  const cargo1 = createSpaceCargoPod(0.95);
+  cargo1.position.set(1.6, getGroundY(1.6, 0.4) - 0.04, 0.4);
+  cargo1.rotation.y = 0.4;
+  b.addObstacle('space-cargo-1', cargo1);
+
+  const cargo2 = createSpaceCargoPod(0.9);
+  cargo2.position.set(-2.9, getGroundY(-2.9, 2.5) - 0.04, 2.5);
+  cargo2.rotation.y = -0.6;
+  b.addObstacle('space-cargo-2', cargo2);
+
+  const fuel = createSpaceFuelTanks(0.98);
+  fuel.position.set(4.1, getGroundY(4.1, -1.6) - 0.04, -1.6);
+  fuel.rotation.y = -0.35;
+  b.addObstacle('space-fuel-tanks', fuel);
+
+  const blastWall = createStoneWallSegment(2.2, 0.9);
+  blastWall.position.set(0.3, getGroundY(0.3, -4.2) - 0.04, -4.2);
+  blastWall.rotation.y = 0.15;
+  b.addObstacle('space-blast-wall', blastWall);
 
   // Distant Photorealistic Ringed Gas Giant
   const planet = new THREE.Group();

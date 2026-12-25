@@ -14,6 +14,13 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createBeachedRowboat,
+  createCanvasLeanTo,
+  createStoneWallSegment,
+  createTimberFenceSegment,
+  createWoodenCrateStack,
+} from './shared/clutterProps';
+import {
   createBarrel,
   createCoastalCliffCluster,
   createOrganicIslandTerrain,
@@ -413,12 +420,53 @@ export function buildPirateBayWorld(): BuiltWorld {
     [5.6, -0.5],
     [-4.6, 3.8],
     [1.1, 5.5],
+    [-2.8, 5.1],
+    [5.2, 3.4],
   ];
   rocks.forEach(([x, z], i) => {
     const r = createRock(0.95, 0x7e8388);
     r.position.set(x, getGroundY(x, z) - 0.06, z);
     b.addObstacle(`pirate-rock-${i}`, r);
   });
+
+  // Dense Pirate Wimmelbild cover props (lean-to shelter, rowboat, crate stacks, stone wall, palisade)
+  const leanTo = createCanvasLeanTo(0.95);
+  leanTo.position.set(-4.3, getGroundY(-4.3, 1.5) - 0.04, 1.5);
+  leanTo.rotation.y = 0.72;
+  b.addObstacle('pirate-leanto', leanTo);
+
+  const rowboat = createBeachedRowboat(0.95);
+  rowboat.position.set(2.9, getGroundY(2.9, 4.5) - 0.04, 4.5);
+  rowboat.rotation.y = -0.65;
+  b.addObstacle('pirate-rowboat', rowboat);
+
+  const crateStack1 = createWoodenCrateStack(0.88);
+  crateStack1.position.set(0.8, getGroundY(0.8, -3.9) - 0.04, -3.9);
+  crateStack1.rotation.y = 0.35;
+  b.addObstacle('pirate-crates-1', crateStack1);
+
+  const crateStack2 = createWoodenCrateStack(0.8);
+  crateStack2.position.set(4.5, getGroundY(4.5, 0.8) - 0.04, 0.8);
+  crateStack2.rotation.y = -0.5;
+  b.addObstacle('pirate-crates-2', crateStack2);
+
+  const palisade = createTimberFenceSegment(2.3, false);
+  palisade.position.set(-1.3, getGroundY(-1.3, -4.4) - 0.04, -4.4);
+  palisade.rotation.y = 0.2;
+  b.addObstacle('pirate-palisade', palisade);
+
+  const ruinWall = createStoneWallSegment(2.1, 0.92);
+  ruinWall.position.set(-0.3, getGroundY(-0.3, 3.6) - 0.04, 3.6);
+  ruinWall.rotation.y = -0.22;
+  b.addObstacle('pirate-ruin-wall', ruinWall);
+
+  const extraBarrels = new THREE.Group();
+  const eb1 = createBarrel(0.9);
+  const eb2 = createBarrel(0.85);
+  eb2.position.set(0.68, 0, -0.15);
+  extraBarrels.add(eb1, eb2);
+  extraBarrels.position.set(-2.9, getGroundY(-2.9, -0.6) - 0.04, -0.6);
+  b.addObstacle('pirate-barrels-2', extraBarrels);
 
   // Cast-iron Naval Cannon on timber carriage
   const cannon = new THREE.Group();

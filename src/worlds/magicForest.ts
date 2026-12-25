@@ -15,6 +15,13 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createStoneWallSegment,
+  createTimberFenceSegment,
+  createTreeStump,
+  createWoodenCrateStack,
+  createWoodshed,
+} from './shared/clutterProps';
+import {
   createCoastalCliffCluster,
   createOakTree,
   createOrganicIslandTerrain,
@@ -243,6 +250,46 @@ export function buildMagicForestWorld(): BuiltWorld {
   const stone = createRock(0.95, 0x7c827a);
   stone.position.set(-1.5, getGroundY(-1.5, 2.3) - 0.06, 2.3);
   b.addObstacle('forest-stone', stone);
+
+  // Dense Zauberwald Wimmelbild cover props
+  const stump1 = createTreeStump(1.05);
+  stump1.position.set(2.3, getGroundY(2.3, -0.3) - 0.04, -0.3);
+  b.addObstacle('forest-stump-1', stump1);
+
+  const stump2 = createTreeStump(0.92);
+  stump2.position.set(-4.2, getGroundY(-4.2, -1.2) - 0.04, -1.2);
+  b.addObstacle('forest-stump-2', stump2);
+
+  const ruin = createStoneWallSegment(2.2, 0.96);
+  ruin.position.set(1.8, getGroundY(1.8, -4.1) - 0.04, -4.1);
+  ruin.rotation.y = 0.5;
+  b.addObstacle('forest-ruin-wall', ruin);
+
+  const woodshed = createWoodshed(0.9, false);
+  woodshed.position.set(-4.5, getGroundY(-4.5, 3.2) - 0.04, 3.2);
+  woodshed.rotation.y = 0.8;
+  b.addObstacle('forest-woodshed', woodshed);
+
+  const crates = createWoodenCrateStack(0.8);
+  crates.position.set(3.2, getGroundY(3.2, 1.4) - 0.04, 1.4);
+  crates.rotation.y = -0.3;
+  b.addObstacle('forest-crates', crates);
+
+  const fence = createTimberFenceSegment(2.1, false);
+  fence.position.set(-0.2, getGroundY(-0.2, 4.7) - 0.04, 4.7);
+  fence.rotation.y = 0.2;
+  b.addObstacle('forest-fence', fence);
+
+  for (const [i, [rx, rz]] of (
+    [
+      [4.9, 3.8],
+      [-2.8, -4.8],
+    ] as [number, number][]
+  ).entries()) {
+    const r = createRock(0.9, 0x767e78);
+    r.position.set(rx, getGroundY(rx, rz) - 0.06, rz);
+    b.addObstacle(`forest-boulder-${i}`, r);
+  }
 
   // Subtle warm golden fireflies
   const fireflies: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number }[] = [];

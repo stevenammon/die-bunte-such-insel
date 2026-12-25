@@ -11,6 +11,12 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createStoneWallSegment,
+  createTimberFenceSegment,
+  createWoodenCrateStack,
+  createWoodshed,
+} from './shared/clutterProps';
+import {
   createCoastalCliffCluster,
   createOrganicIslandTerrain,
   createPineTree,
@@ -226,12 +232,40 @@ export function buildSnowAlpsWorld(): BuiltWorld {
     [
       [-2.8, 4.9],
       [5.8, 2.2],
+      [0.6, 5.2],
+      [-4.6, -3.8],
     ] as [number, number][]
   ).entries()) {
     const r = createRock(0.95, 0xb8c4d0);
     r.position.set(x, getGroundY(x, z) - 0.06, z);
     b.addObstacle(`ice-rock-${i}`, r);
   }
+
+  // Dense Alpine Wimmelbild cover props
+  const shed = createWoodshed(0.95, true);
+  shed.position.set(-4.3, getGroundY(-4.3, -1.6) - 0.04, -1.6);
+  shed.rotation.y = 0.6;
+  b.addObstacle('alps-woodshed', shed);
+
+  const crates = createWoodenCrateStack(0.84);
+  crates.position.set(1.2, getGroundY(1.2, -1.8) - 0.04, -1.8);
+  crates.rotation.y = 0.35;
+  b.addObstacle('alps-crates', crates);
+
+  const fence1 = createTimberFenceSegment(2.3, true);
+  fence1.position.set(-2.4, getGroundY(-2.4, 2.6) - 0.04, 2.6);
+  fence1.rotation.y = 0.3;
+  b.addObstacle('alps-fence-1', fence1);
+
+  const fence2 = createTimberFenceSegment(2.1, true);
+  fence2.position.set(3.8, getGroundY(3.8, -0.3) - 0.04, -0.3);
+  fence2.rotation.y = -0.6;
+  b.addObstacle('alps-fence-2', fence2);
+
+  const stoneWall = createStoneWallSegment(2.1, 0.85);
+  stoneWall.position.set(-0.4, getGroundY(-0.4, 3.8) - 0.04, 3.8);
+  stoneWall.rotation.y = -0.25;
+  b.addObstacle('alps-stone-wall', stoneWall);
 
   // Fine drifting snowflakes
   const snowCount = 110;

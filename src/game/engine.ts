@@ -289,7 +289,7 @@ export class GameEngine {
     for (const spec of config.items) {
       const visual = createObjectMesh(spec.id);
       const scaleMult =
-        (spec.scale ?? 1) * (difficulty === 'knifflig' ? 0.84 : 1.0);
+        (spec.scale ?? 1) * (difficulty === 'knifflig' ? 0.74 : 0.86);
       visual.scale.multiplyScalar(scaleMult);
       if (spec.rotY !== undefined) {
         visual.rotation.y = spec.rotY;
@@ -304,6 +304,7 @@ export class GameEngine {
         world,
         difficulty,
         placedBoxes,
+        config.cameraPos,
       );
       placedBoxes.push(placement.worldBox);
 

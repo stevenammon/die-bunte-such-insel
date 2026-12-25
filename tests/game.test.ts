@@ -32,18 +32,22 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     }
   });
 
-  it('platziert alle 64 Objekte in Normal & Knifflig deterministisch mit 0 Box3-Clipping', () => {
+  it('platziert alle 64 Objekte in Normal & Knifflig mit 0 Box3-Clipping, echtem Versteck-Grad und garantierter 360°-Sichtbarkeit', () => {
     const difficulties: Difficulty[] = ['normal', 'knifflig'];
 
     for (const level of LEVELS) {
       const world = buildWorld(level.id);
-      expect(world.obstacles.length).toBeGreaterThan(3);
+      expect(world.obstacles.length).toBeGreaterThan(10);
 
       for (const diff of difficulties) {
         const placedBoxes: THREE.Box3[] = [];
+        let groundedCount = 0;
+        let coverHuggingCount = 0;
+        let occludedFromStartCount = 0;
+
         for (const spec of level.items) {
           const visual = createObjectMesh(spec.id);
-          const scaleMult = (spec.scale ?? 1) * (diff === 'knifflig' ? 0.84 : 1);
+          const scaleMult = (spec.scale ?? 1) * (diff === 'knifflig' ? 0.74 : 0.86);
           visual.scale.multiplyScalar(scaleMult);
           if (spec.rotY !== undefined) visual.rotation.y = spec.rotY;
 
@@ -54,9 +58,10 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
             world,
             diff,
             placedBoxes,
+            level.cameraPos,
           );
 
-          // Must NOT intersect any world obstacle Box3
+          // Invariant 1: ZERO Box3 overlap with any world obstacle
           for (const obs of world.obstacles) {
             expect(
               placed.worldBox.intersectsBox(obs.box),
@@ -64,7 +69,7 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
             ).toBe(false);
           }
 
-          // Must NOT intersect any previously placed hidden object
+          // Invariant 1b: ZERO overlap between hidden objects
           for (let i = 0; i < placedBoxes.length; i++) {
             expect(
               placed.worldBox.intersectsBox(placedBoxes[i]),
@@ -72,8 +77,36 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
             ).toBe(false);
           }
 
+          // Invariant 2: Guaranteed discoverable from multiple 360-degree orbit angles (never buried/invisible!)
+          expect(
+            placed.visibleOrbitAngles,
+            `Objekt ${level.id}/${spec.id} (${diff}) wäre zu stark vergraben (nur ${placed.visibleOrbitAngles}/12 Sichtwinkel)`,
+          ).toBeGreaterThanOrEqual(3);
+
+          if (!spec.preserveY && !spec.anchorId) {
+            groundedCount += 1;
+            if (placed.nearestCoverDist <= 0.75) {
+              coverHuggingCount += 1;
+            }
+          }
+          if (placed.occludedFromStart) {
+            occludedFromStartCount += 1;
+          }
+
           placedBoxes.push(placed.worldBox);
         }
+
+        // Invariant 3: Objects are genuinely tucked beside cover (never stranded in empty open terrain)
+        expect(
+          coverHuggingCount / Math.max(1, groundedCount),
+          `Zu viele offene Objekte in ${level.id} (${diff}): ${coverHuggingCount}/${groundedCount} an Deckung`,
+        ).toBeGreaterThanOrEqual(0.8);
+
+        // At least 3 objects per world must require rotating the 3D world from the starting camera!
+        expect(
+          occludedFromStartCount,
+          `Zu wenige start-verdeckte Objekte in ${level.id} (${diff}): ${occludedFromStartCount}`,
+        ).toBeGreaterThanOrEqual(3);
       }
     }
   });

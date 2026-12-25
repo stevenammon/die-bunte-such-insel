@@ -16,6 +16,14 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createBeachUmbrella,
+  createBeachedRowboat,
+  createPicnicTable,
+  createTimberFenceSegment,
+  createWoodenCrateStack,
+  createWoodshed,
+} from './shared/clutterProps';
+import {
   createCoastalCliffCluster,
   createOakTree,
   createOrganicIslandTerrain,
@@ -388,6 +396,8 @@ export function buildIslandWorld(): BuiltWorld {
     [-5.9, -1.1],
     [5.8, 2.5],
     [-0.9, 5.8],
+    [2.6, 5.2],
+    [-4.4, -5.0],
   ];
   rockCoords.forEach(([x, z], idx) => {
     const r = createRock(0.85, 0x9ca3a8);
@@ -395,6 +405,42 @@ export function buildIslandWorld(): BuiltWorld {
     r.rotation.y = idx * 1.4;
     b.addObstacle(`rock-${idx}`, r);
   });
+
+  // Dense Wimmelbild storytelling & hiding-cover props
+  const picnic = createPicnicTable(0.95);
+  picnic.position.set(2.9, getGroundY(2.9, 0.4) - 0.04, 0.4);
+  picnic.rotation.y = -0.35;
+  b.addObstacle('picnic-table', picnic);
+
+  const umbrella = createBeachUmbrella(0xb83834);
+  umbrella.position.set(-1.3, getGroundY(-1.3, 4.7) - 0.04, 4.7);
+  umbrella.rotation.y = 0.5;
+  b.addObstacle('beach-umbrella', umbrella);
+
+  const boat = createBeachedRowboat(0.92);
+  boat.position.set(-4.8, getGroundY(-4.8, 3.9) - 0.04, 3.9);
+  boat.rotation.y = 0.85;
+  b.addObstacle('beached-rowboat', boat);
+
+  const crates = createWoodenCrateStack(0.85);
+  crates.position.set(0.4, getGroundY(0.4, -3.5) - 0.04, -3.5);
+  crates.rotation.y = 0.4;
+  b.addObstacle('island-crates', crates);
+
+  const shed = createWoodshed(0.9, false);
+  shed.position.set(-4.5, getGroundY(-4.5, -2.6) - 0.04, -2.6);
+  shed.rotation.y = 0.65;
+  b.addObstacle('island-woodshed', shed);
+
+  const fence1 = createTimberFenceSegment(2.3, false);
+  fence1.position.set(-0.3, getGroundY(-0.3, -1.2) - 0.04, -1.2);
+  fence1.rotation.y = 0.25;
+  b.addObstacle('island-fence-1', fence1);
+
+  const fence2 = createTimberFenceSegment(2.1, false);
+  fence2.position.set(4.5, getGroundY(4.5, -2.6) - 0.04, -2.6);
+  fence2.rotation.y = -0.7;
+  b.addObstacle('island-fence-2', fence2);
 
   // Weathered timber coastal pier with pilings
   const pier = new THREE.Group();
