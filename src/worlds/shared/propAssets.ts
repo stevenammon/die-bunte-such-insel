@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import propManifestData from '../../../public/models/props/manifest.json';
-import { getActiveGraphicsQuality } from '../../graphics/performanceProfile';
 import { normalizeLoadedModel } from '../../objects/assetLoader';
 
 export type ScannedPropKey =
@@ -48,14 +47,6 @@ export function upgradePropWithScannedGltf(
   yOffset = 0,
 ): void {
   if (typeof window === 'undefined') return;
-  // On mobile ('low'), skip only the ultra-dense 66k-tri boulder_01 and 168k-tri/21-texture ship_pinnace;
-  // keep lightweight scanned oak_barrel (2.6k tris) and wood_bucket (5.1k tris) at full quality!
-  if (
-    getActiveGraphicsQuality() === 'low' &&
-    (key === 'pirate_ship' || key === 'granite_boulder')
-  ) {
-    return;
-  }
   const url = PROP_MANIFEST[key];
   if (!url) return;
 
