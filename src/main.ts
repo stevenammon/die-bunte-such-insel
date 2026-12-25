@@ -122,7 +122,9 @@ function bootstrap(): void {
       sound.unlock();
       sound.playClick();
       state.startGame();
-      hud.showToast(`Los geht's in „${state.getCurrentLevel().name}“! 🎉`);
+      const level = state.getCurrentLevel();
+      sound.playMusicForWorld(level.id);
+      hud.showToast(`Los geht's in „${level.name}“! 🎉`);
     },
     onSelectLevel: (idx, closeOverlay) => {
       sound.playClick();
@@ -132,6 +134,9 @@ function bootstrap(): void {
         state.startGame();
       }
       syncEngineLevel();
+      if (state.getSnapshot().gameStarted) {
+        sound.playMusicForWorld(state.getCurrentLevel().id);
+      }
     },
     onSelectDifficulty: handleSelectDifficulty,
     onCloseLevels: () => {
@@ -145,7 +150,9 @@ function bootstrap(): void {
       state.setLevel(nextIdx);
       state.startGame();
       syncEngineLevel();
-      hud.showToast(`Auf geht's nach „${state.getCurrentLevel().name}“! 🚀`);
+      const level = state.getCurrentLevel();
+      sound.playMusicForWorld(level.id);
+      hud.showToast(`Auf geht's nach „${level.name}“! 🚀`);
     },
     onOpenLevelsFromWin: () => {
       sound.playClick();

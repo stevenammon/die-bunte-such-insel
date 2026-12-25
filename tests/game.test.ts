@@ -4,6 +4,7 @@ import {
   measureLocalBox,
   resolveSafePlacement,
 } from '../src/game/antiClipping';
+import { BackgroundMusicPlayer, WORLD_TRACKS } from '../src/game/music';
 import { GameState } from '../src/game/state';
 import { normalizeLoadedModel } from '../src/objects/assetLoader';
 import { ALL_OBJECT_SPECS, LEVELS } from '../src/objects/catalog';
@@ -139,5 +140,26 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     expect(box.min.y).toBeCloseTo(0, 3);
     expect(center.x).toBeCloseTo(0, 3);
     expect(center.z).toBeCloseTo(0, 3);
+  });
+
+  it('stellt für alle 6 Welten eigene loopende Hintergrundmusik-Tracks ohne Fehler bereit', () => {
+    const player = new BackgroundMusicPlayer();
+    for (const level of LEVELS) {
+      const track = WORLD_TRACKS[level.id];
+      expect(track).toBeDefined();
+      expect(track.bpm).toBeGreaterThan(60);
+      expect(track.totalSteps).toBeGreaterThanOrEqual(24);
+      expect(track.events.length).toBeGreaterThan(20);
+      for (const ev of track.events) {
+        expect(ev.step).toBeGreaterThanOrEqual(0);
+        expect(ev.step).toBeLessThan(track.totalSteps);
+        expect(ev.vel).toBeGreaterThan(0);
+      }
+      // Must work safely even without AudioContext in headless environments
+      expect(() => player.playWorld(level.id)).not.toThrow();
+    }
+    expect(() => player.setMuted(true)).not.toThrow();
+    expect(() => player.duckTemporarily(500)).not.toThrow();
+    expect(() => player.stop()).not.toThrow();
   });
 });

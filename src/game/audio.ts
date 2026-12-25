@@ -1,9 +1,15 @@
+import type { WorldId } from '../types/game';
+import { BackgroundMusicPlayer } from './music';
+
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private readonly music = new BackgroundMusicPlayer();
+  private pendingWorldMusic: WorldId | null = null;
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.music.setMuted(muted);
   }
 
   isMuted(): boolean {
@@ -19,6 +25,11 @@ export class SoundManager {
             .webkitAudioContext;
         if (AudioCtor) {
           this.ctx = new AudioCtor();
+          this.music.attachContext(this.ctx);
+          this.music.setMuted(this.muted);
+          if (this.pendingWorldMusic) {
+            this.music.playWorld(this.pendingWorldMusic);
+          }
         }
       }
       if (this.ctx && this.ctx.state === 'suspended') {
@@ -27,6 +38,17 @@ export class SoundManager {
     } catch {
       // Audio is optional and must never break gameplay
     }
+  }
+
+  playMusicForWorld(worldId: WorldId): void {
+    this.pendingWorldMusic = worldId;
+    this.unlock();
+    this.music.playWorld(worldId);
+  }
+
+  stopMusic(): void {
+    this.pendingWorldMusic = null;
+    this.music.stop();
   }
 
   private playTone(
@@ -77,6 +99,7 @@ export class SoundManager {
 
   playFanfare(): void {
     this.unlock();
+    this.music.duckTemporarily(1700);
     const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
     const times = [0, 0.12, 0.24, 0.36, 0.56, 0.7];
     notes.forEach((n, i) => {
