@@ -15,10 +15,16 @@ import type {
   ActiveTarget,
   BuiltWorld,
   Difficulty,
+  InteractiveHideout,
   TimeOfDay,
   WorldConfig,
 } from '../types/game';
+import type { RadarTemperature } from '../ui/hud';
 import { buildWorld } from '../worlds';
+import {
+  createInteractiveHideout,
+  getHideoutCountForDifficulty,
+} from '../worlds/shared/hideouts';
 import { createObjectMesh, tryUpgradeWithGltf } from '../objects';
 import { measureLocalBox, resolveSafePlacement } from './antiClipping';
 import { CameraRig } from './cameraRig';
@@ -29,11 +35,15 @@ import {
   TargetPicker,
 } from './raycaster';
 
+export type HintFocusMode = 'radar' | 'beacon' | 'fly';
+
 export interface EngineCallbacks {
   isInputBlocked: () => boolean;
   onTargetFound: (target: ActiveTarget, clientX: number, clientY: number) => void;
+  onHideoutOpened?: (hideout: InteractiveHideout) => void;
   onPropTapped?: (obstacleId: string) => void;
   onCameraReset?: () => void;
+  onRadarUpdate?: (temp: RadarTemperature | null, text: string) => void;
 }
 
 interface PropWobble {
@@ -86,6 +96,16 @@ const SPINNING_TREASURE_IDS = new Set([
 
 const SHARED_SPARK_GEO = new THREE.OctahedronGeometry(0.08, 0);
 const SHARED_SMOKE_GEO = new THREE.SphereGeometry(0.14, 10, 8);
+const FLASHLIGHT_GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.65);
+
+function hashString(str: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
 
 export class GameEngine {
   private readonly container: HTMLElement;
@@ -93,6 +113,7 @@ export class GameEngine {
   private readonly scene: THREE.Scene;
   private readonly cameraRig: CameraRig;
   private readonly picker: TargetPicker;
+  private readonly callbacks: EngineCallbacks;
   private readonly pmremGenerator: THREE.PMREMGenerator;
   private composer: EffectComposer | null = null;
   private gtaoPass: GTAOPass | null = null;
@@ -105,14 +126,25 @@ export class GameEngine {
   private readonly sunLight: THREE.DirectionalLight;
   private readonly fillLight: THREE.DirectionalLight;
 
+  // Interactive 3D Night Flashlight (SpotLight following pointer/touch!)
+  private readonly flashlight: THREE.SpotLight;
+  private readonly flashlightTarget = new THREE.Object3D();
+  private readonly flashlightRaycaster = new THREE.Raycaster();
+  private readonly flashlightNdc = new THREE.Vector2(0, 0);
+  private readonly flashlightAimGoal = new THREE.Vector3(0, 0.65, 0);
+  private hasPointerMoved = false;
+
   private currentWorld: BuiltWorld | null = null;
   private currentConfig: WorldConfig | null = null;
   private currentTimeOfDay: TimeOfDay = 'day';
   private targetGroup = new THREE.Group();
+  private hideoutGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
   private activeTargets: ActiveTarget[] = [];
+  private activeHideouts: InteractiveHideout[] = [];
   private hintedId: string | null = null;
-  private hintMode: 'beacon' | 'fly' = 'fly';
+  private hintMode: HintFocusMode = 'fly';
+  private lastRadarKey = '';
 
   private wobbles: PropWobble[] = [];
   private sparks: SparkParticle[] = [];
@@ -140,6 +172,7 @@ export class GameEngine {
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
+    this.callbacks = callbacks;
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -186,7 +219,17 @@ export class GameEngine {
     this.fillLight.position.set(-14, 9, -12);
     this.scene.add(this.fillLight);
 
+    // Warm 3D Flashlight beam (enabled automatically in Night mode!)
+    this.flashlight = new THREE.SpotLight(0xfff4d6, 0, 42, Math.PI / 7.5, 0.62, 1.15);
+    this.flashlight.castShadow = false;
+    this.flashlight.visible = false;
+    this.flashlightTarget.position.set(0, 0.65, 0);
+    this.flashlight.target = this.flashlightTarget;
+    this.scene.add(this.flashlight);
+    this.scene.add(this.flashlightTarget);
+
     this.scene.add(this.targetGroup);
+    this.scene.add(this.hideoutGroup);
     this.scene.add(this.fxGroup);
 
     this.cameraRig = new CameraRig(
@@ -200,11 +243,14 @@ export class GameEngine {
       domElement: this.renderer.domElement,
       camera: this.cameraRig.camera,
       getTargets: () => this.activeTargets,
+      getHideouts: () => this.activeHideouts,
       getWorldGroup: () => this.currentWorld?.group ?? null,
       isInputBlocked: callbacks.isInputBlocked,
+      onHideoutPick: (hideout) => {
+        this.openHideout(hideout);
+      },
       onTargetPick: (target, cx, cy) => {
         if (!target.found) {
-          this.spawnDiscoverySparks(target.root.position, 0xfacc15, 14, false);
           callbacks.onTargetFound(target, cx, cy);
         }
       },
@@ -220,6 +266,10 @@ export class GameEngine {
       onEmptyDoubleTap: () => {
         this.cameraRig.resetToDefault();
         callbacks.onCameraReset?.();
+      },
+      onPointerMoveNdc: (nx, ny) => {
+        this.flashlightNdc.set(nx, ny);
+        this.hasPointerMoved = true;
       },
     });
 
@@ -332,7 +382,7 @@ export class GameEngine {
     } else {
       // Deep Space or Starry Night sky
       this.scene.background = new THREE.Color(
-        preset.showNightStars ? 0x091124 : 0x050814,
+        preset.showNightStars ? 0x070d1c : 0x050814,
       );
       if (preset.showNightStars) {
         this.nightStars = createNightStarDome();
@@ -340,15 +390,16 @@ export class GameEngine {
       }
       this.sunLight.position.set(...config.sunPos);
       this.sunLight.color.setHex(preset.sunColor);
+      // Slightly deeper moonlit contrast in Night mode so the 3D flashlight beam shines dramatically!
       this.sunLight.intensity =
-        (config.id === 'space' ? 2.6 : 1.8) * preset.sunIntensityMult;
-      this.fillLight.intensity = preset.showNightStars ? 0.25 : 0.45;
+        (config.id === 'space' ? 2.4 : 1.15) * preset.sunIntensityMult;
+      this.fillLight.intensity = preset.showNightStars ? 0.14 : 0.45;
 
       const room = new RoomEnvironment();
       this.envRT = this.pmremGenerator.fromScene(room, 0.04);
       room.dispose();
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = preset.showNightStars ? 0.34 : 0.65;
+      this.scene.environmentIntensity = preset.showNightStars ? 0.22 : 0.65;
     }
 
     this.hemiLight.color.setHex(
@@ -357,7 +408,13 @@ export class GameEngine {
     this.hemiLight.groundColor.setHex(
       timeOfDay === 'day' ? config.hemiGroundColor : preset.hemiGround,
     );
-    this.hemiLight.intensity = preset.hemiIntensity;
+    this.hemiLight.intensity =
+      timeOfDay === 'night' ? preset.hemiIntensity * 0.68 : preset.hemiIntensity;
+
+    // Enable warm 3D flashlight spotlight automatically in Night mode!
+    const useFlashlight = timeOfDay === 'night';
+    this.flashlight.visible = useFlashlight;
+    this.flashlight.intensity = useFlashlight ? 52 : 0;
 
     // Boost local warm world PointLights (lanterns, cottage windows, torches, crystals) at sunset/night!
     if (this.currentWorld) {
@@ -413,7 +470,9 @@ export class GameEngine {
     this.currentConfig = config;
     this.currentTimeOfDay = timeOfDay;
     this.hintedId = null;
+    this.lastRadarKey = '';
     this.wobbles = [];
+    this.callbacks.onRadarUpdate?.(null, '');
 
     if (this.currentWorld) {
       this.scene.remove(this.currentWorld.group);
@@ -423,7 +482,14 @@ export class GameEngine {
     this.targetGroup = new THREE.Group();
     this.targetGroup.name = 'hidden-targets';
     this.scene.add(this.targetGroup);
+
+    this.scene.remove(this.hideoutGroup);
+    this.hideoutGroup = new THREE.Group();
+    this.hideoutGroup.name = 'interactive-hideouts';
+    this.scene.add(this.hideoutGroup);
+
     this.activeTargets = [];
+    this.activeHideouts = [];
 
     const world = buildWorld(config.id);
     this.currentWorld = world;
@@ -431,11 +497,13 @@ export class GameEngine {
 
     this.applyWorldAtmosphere(config, timeOfDay, seq);
 
+    const diffScale =
+      difficulty === 'profi' ? 0.64 : difficulty === 'knifflig' ? 0.72 : 0.86;
+
     const placedBoxes: THREE.Box3[] = [];
     for (const spec of config.items) {
       const visual = createObjectMesh(spec.id);
-      const scaleMult =
-        (spec.scale ?? 1) * (difficulty === 'knifflig' ? 0.74 : 0.86);
+      const scaleMult = (spec.scale ?? 1) * diffScale;
       visual.scale.multiplyScalar(scaleMult);
       const baseRotY = spec.rotY ?? 0;
       visual.rotation.y = baseRotY;
@@ -480,6 +548,8 @@ export class GameEngine {
         hintBeacon,
         found: false,
         foundAnim: 0,
+        revealAnim: 1,
+        hiddenInHideoutId: null,
         baseY: placement.position.y,
         baseRotY,
         placedPos: placement.position.clone(),
@@ -491,31 +561,123 @@ export class GameEngine {
         if (!gltfVisual || this.disposed || this.loadSeq !== seq) return;
         gltfVisual.rotation.y += baseRotY;
         enableShadows(gltfVisual);
+        gltfVisual.visible = target.visual.visible;
         root.remove(target.visual);
         target.visual = gltfVisual;
         root.add(gltfVisual);
       });
     }
 
+    // Conceal 2 (Normal) / 3 (Knifflig) / 4 (Profi) grounded targets inside interactive hideouts!
+    this.assignInteractiveHideouts(config.id, world, difficulty, roundSeed);
+
     this.cameraRig.setView(config.cameraPos, config.cameraTarget);
+  }
+
+  private assignInteractiveHideouts(
+    worldId: WorldConfig['id'],
+    world: BuiltWorld,
+    difficulty: Difficulty,
+    roundSeed: number,
+  ): void {
+    const desiredCount = getHideoutCountForDifficulty(difficulty);
+    const eligible = this.activeTargets.filter((t) => {
+      if (t.spec.anchorId || t.spec.preserveY) return false;
+      const gy = world.getGroundY(t.placedPos.x, t.placedPos.z);
+      // Only wrap ground-level targets (elevated nooks & perches stay visibly perched!)
+      return Math.abs(t.placedPos.y - gy) < 0.25;
+    });
+
+    eligible.sort((a, b) => {
+      const ha = hashString(`${worldId}:${a.spec.id}:${difficulty}:h${roundSeed}`);
+      const hb = hashString(`${worldId}:${b.spec.id}:${difficulty}:h${roundSeed}`);
+      return ha - hb;
+    });
+
+    const chosen = eligible.slice(0, desiredCount);
+    const targetSize = new THREE.Vector3();
+
+    chosen.forEach((target, idx) => {
+      target.worldBox.getSize(targetSize);
+      const gy = world.getGroundY(target.placedPos.x, target.placedPos.z);
+      const hidePos = new THREE.Vector3(target.placedPos.x, gy + 0.008, target.placedPos.z);
+
+      const hideout = createInteractiveHideout(
+        worldId,
+        target.spec.id,
+        hidePos,
+        idx,
+        targetSize,
+      );
+      this.hideoutGroup.add(hideout.root);
+      this.activeHideouts.push(hideout);
+
+      // Hide target visually & from raycasting until the player taps open the hideout!
+      target.hiddenInHideoutId = hideout.id;
+      target.visual.visible = false;
+      target.hitSphere.visible = false;
+      target.revealAnim = 0;
+    });
+  }
+
+  private openHideout(hideout: InteractiveHideout): void {
+    if (hideout.opened) return;
+    hideout.opened = true;
+    hideout.openAnim = 0.001;
+    hideout.hitSphere.visible = false;
+
+    const sparkColor =
+      hideout.kind === 'bush'
+        ? 0x86efac
+        : hideout.kind === 'snow_bush'
+          ? 0xe0f2fe
+          : hideout.kind === 'pod'
+            ? 0x38bdf8
+            : 0xfde047;
+    this.spawnDiscoverySparks(hideout.basePos, sparkColor, 12, false);
+
+    // Reveal the concealed target with a cheerful hop-out!
+    const target = this.activeTargets.find((t) => t.spec.id === hideout.targetId);
+    if (target) {
+      target.hiddenInHideoutId = null;
+      target.visual.visible = true;
+      target.hitSphere.visible = true;
+      target.revealAnim = 0.001;
+    }
+
+    this.callbacks.onHideoutOpened?.(hideout);
   }
 
   markTargetFound(itemId: string): void {
     const target = this.activeTargets.find((t) => t.spec.id === itemId);
     if (!target) return;
+    this.spawnDiscoverySparks(target.root.position, 0xfacc15, 14, false);
     target.found = true;
     target.foundAnim = 0.001;
     target.hintRing.visible = false;
     target.hintBeacon.visible = false;
     target.hitSphere.visible = false;
+    if (this.hintedId === itemId) {
+      this.hintedId = null;
+      this.lastRadarKey = '';
+      this.callbacks.onRadarUpdate?.(null, '');
+    }
+  }
+
+  wobbleTarget(itemId: string): void {
+    const target = this.activeTargets.find((t) => t.spec.id === itemId);
+    if (target) {
+      this.triggerPropWobble(target.visual);
+    }
   }
 
   /**
    * Shows a hint for `itemId`:
-   * - `mode === 'fly'`: flies camera right to the object + pulsing ring (Normal / Knifflig stage 2)
-   * - `mode === 'beacon'`: raises a shimmering golden sky-beam without auto-moving camera (Knifflig stage 1!)
+   * - `mode === 'radar'`: live Hot/Cold proximity radar (Profi stage 1!)
+   * - `mode === 'beacon'`: raises a shimmering golden sky-beam without auto-moving camera
+   * - `mode === 'fly'`: flies camera right to the object + pulsing ring
    */
-  focusHint(itemId: string, mode: 'beacon' | 'fly' = 'fly'): ActiveTarget | null {
+  focusHint(itemId: string, mode: HintFocusMode = 'fly'): ActiveTarget | null {
     const target = this.activeTargets.find(
       (t) => t.spec.id === itemId && !t.found,
     );
@@ -523,10 +685,15 @@ export class GameEngine {
 
     this.hintedId = itemId;
     this.hintMode = mode;
+    this.lastRadarKey = '';
+
     for (const t of this.activeTargets) {
       const isMatch = t.spec.id === itemId && !t.found;
-      t.hintRing.visible = isMatch;
+      t.hintRing.visible = isMatch && mode !== 'radar';
       t.hintBeacon.visible = isMatch && mode === 'beacon';
+    }
+    if (mode !== 'radar') {
+      this.callbacks.onRadarUpdate?.(null, '');
     }
     if (mode === 'fly') {
       this.cameraRig.flyToTarget(target.root.position);
@@ -540,6 +707,10 @@ export class GameEngine {
 
   getActiveTargets(): readonly ActiveTarget[] {
     return this.activeTargets;
+  }
+
+  getActiveHideouts(): readonly InteractiveHideout[] {
+    return this.activeHideouts;
   }
 
   private triggerPropWobble(obj: THREE.Object3D): void {
@@ -606,10 +777,13 @@ export class GameEngine {
         this.currentWorld.update(elapsed, dt);
       }
 
+      this.updateHideouts(elapsed, dt);
       this.updateTargets(elapsed, dt);
       this.updateWobbles(dt);
       this.updateSparks(dt);
       this.cameraRig.update(dt);
+      this.updateNightFlashlight(dt);
+      this.updateRadar();
 
       if (this.composer) {
         this.composer.render();
@@ -618,6 +792,119 @@ export class GameEngine {
       }
     };
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  private updateNightFlashlight(dt: number): void {
+    if (!this.flashlight.visible) return;
+
+    // Position the virtual flashlight just above & behind the camera for dramatic depth
+    const camPos = this.cameraRig.camera.position;
+    this.flashlight.position.set(camPos.x, camPos.y + 1.4, camPos.z);
+
+    if (this.hasPointerMoved) {
+      this.flashlightRaycaster.setFromCamera(
+        this.flashlightNdc,
+        this.cameraRig.camera,
+      );
+      const hit = new THREE.Vector3();
+      if (this.flashlightRaycaster.ray.intersectPlane(FLASHLIGHT_GROUND_PLANE, hit)) {
+        hit.x = THREE.MathUtils.clamp(hit.x, -9.5, 9.5);
+        hit.z = THREE.MathUtils.clamp(hit.z, -9.5, 9.5);
+        this.flashlightAimGoal.copy(hit);
+      }
+    } else {
+      this.flashlightAimGoal.copy(this.cameraRig.controls.target);
+    }
+
+    const alpha = 1 - Math.exp(-dt * 12);
+    this.flashlightTarget.position.lerp(this.flashlightAimGoal, alpha);
+    this.flashlightTarget.updateMatrixWorld();
+  }
+
+  private updateRadar(): void {
+    if (!this.hintedId || this.hintMode !== 'radar') return;
+    const target = this.activeTargets.find(
+      (t) => t.spec.id === this.hintedId && !t.found,
+    );
+    if (!target) return;
+
+    const cam = this.cameraRig.camera;
+    const camDir = new THREE.Vector3();
+    cam.getWorldDirection(camDir);
+
+    const toTarget = new THREE.Vector3()
+      .subVectors(target.root.position, cam.position)
+      .normalize();
+    const alignment = camDir.dot(toTarget);
+
+    // Also measure horizontal side alignment (are we orbiting the target's side of the island?)
+    const camXZ = new THREE.Vector2(cam.position.x, cam.position.z).normalize();
+    const targetXZ = new THREE.Vector2(
+      target.root.position.x,
+      target.root.position.z,
+    );
+    const sideDot =
+      targetXZ.length() > 0.6 ? camXZ.dot(targetXZ.normalize()) : 0.6;
+    const dist = cam.position.distanceTo(target.root.position);
+
+    let temp: RadarTemperature;
+    let label: string;
+    if (alignment > 0.94 && sideDot > 0.35 && dist < 17) {
+      temp = 'hot';
+      label = target.hiddenInHideoutId
+        ? `🔥 Ganz heiß! Tippe ein Versteck an (${target.spec.name})!`
+        : `🔥 Ganz heiß! ${target.spec.name} ist direkt vor dir!`;
+    } else if (alignment > 0.84 && sideDot > -0.15) {
+      temp = 'warm';
+      label = `🌤️ Wärmer! ${target.spec.name} ist in dieser Richtung…`;
+    } else {
+      temp = 'cold';
+      label = `🧊 Kalt – dreh die Welt weiter (${target.spec.name})!`;
+    }
+
+    const key = `${temp}:${label}`;
+    if (key !== this.lastRadarKey) {
+      this.lastRadarKey = key;
+      this.callbacks.onRadarUpdate?.(temp, label);
+    }
+  }
+
+  private updateHideouts(elapsed: number, dt: number): void {
+    for (const h of this.activeHideouts) {
+      if (!h.opened) {
+        // Gentle periodic rustle/wiggle cue every ~3.8s so attentive kids spot secret hideouts!
+        const cycle = (elapsed + h.wigglePhase) % 3.8;
+        if (cycle < 0.45) {
+          const w = Math.sin((cycle / 0.45) * Math.PI * 4) * 0.085;
+          h.root.rotation.z = w;
+          h.root.scale.set(1 + Math.abs(w) * 0.35, 1 - Math.abs(w) * 0.25, 1 + Math.abs(w) * 0.35);
+        } else {
+          h.root.rotation.z = 0;
+          h.root.scale.set(1, 1, 1);
+        }
+        continue;
+      }
+
+      if (h.openAnim < 1) {
+        h.openAnim = Math.min(1, h.openAnim + dt * 2.4);
+        const ease = 1 - Math.pow(1 - h.openAnim, 3);
+        h.root.rotation.z = 0;
+        h.root.scale.set(1, 1, 1);
+
+        if (h.kind === 'crate' || h.kind === 'barrel' || h.kind === 'pod') {
+          // Swing hinged lid wide open
+          for (const lid of h.movingParts) {
+            lid.rotation.x = -Math.PI * 0.78 * ease;
+          }
+        } else {
+          // Part foliage / haystack tufts outward so the revealed treasure stands completely clear!
+          for (const tuft of h.movingParts) {
+            tuft.rotation.x = 1.02 * ease;
+            tuft.scale.setScalar(1 - ease * 0.32);
+          }
+        }
+      }
+    }
   }
 
   private updateWobbles(dt: number): void {
@@ -688,11 +975,23 @@ export class GameEngine {
         continue;
       }
 
+      // Cheerful pop-out arc when newly revealed from an interactive hideout!
+      let revealLift = 0;
+      if (t.hiddenInHideoutId === null && t.revealAnim > 0 && t.revealAnim < 1) {
+        t.revealAnim = Math.min(1, t.revealAnim + dt * 2.6);
+        revealLift = Math.sin(t.revealAnim * Math.PI) * 0.58;
+        const popScale = 0.55 + Math.min(1, t.revealAnim * 1.4) * 0.45;
+        t.root.scale.setScalar(popScale);
+        if (t.revealAnim >= 1) {
+          t.root.scale.setScalar(1);
+        }
+      }
+
       const amp = t.spec.floatAmp ?? 0;
-      const isHinted = this.hintedId === t.spec.id;
+      const isHinted = this.hintedId === t.spec.id && this.hintMode !== 'radar';
       if (isHinted) {
         const hop = Math.abs(Math.sin(elapsed * 4.5)) * 0.26;
-        t.root.position.y = t.baseY + hop;
+        t.root.position.y = t.baseY + hop + revealLift;
         t.hintRing.rotation.z = elapsed * 2.2;
         const pulse = 1 + Math.sin(elapsed * 6) * 0.16;
         t.hintRing.scale.set(pulse, pulse, 1);
@@ -702,9 +1001,9 @@ export class GameEngine {
           bMat.opacity = 0.24 + Math.sin(elapsed * 4.2) * 0.14;
         }
       } else if (amp > 0) {
-        t.root.position.y = t.baseY + Math.sin(elapsed * 2.1 + i) * amp;
+        t.root.position.y = t.baseY + Math.sin(elapsed * 2.1 + i) * amp + revealLift;
       } else {
-        t.root.position.y = t.baseY;
+        t.root.position.y = t.baseY + revealLift;
       }
 
       // Lively idle animations so living animals & gleaming treasures feel alive!

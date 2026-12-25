@@ -576,6 +576,30 @@ export class SoundManager {
     }
   }
 
+  /**
+   * Satisfying reveal sound when opening an interactive hideout (crate, bush, barrel, pod).
+   */
+  playHideoutOpen(kind: string): void {
+    this.unlock();
+    if (this.muted) return;
+
+    if (kind === 'bush' || kind === 'snow_bush' || kind === 'haystack') {
+      // Soft rustle + cheerful reveal pop
+      this.playTone(280, 'triangle', 0.1, 0, 0.1, 460);
+      this.playTone(420, 'sine', 0.12, 0.06, 0.12, 680);
+      this.playTone(784, 'sine', 0.18, 0.12, 0.11);
+    } else if (kind === 'pod') {
+      // Sci-fi hatch open whoosh + chime
+      this.playTone(240, 'sine', 0.16, 0, 0.11, 620);
+      this.playTone(880, 'triangle', 0.2, 0.1, 0.11);
+    } else {
+      // Wooden crate/barrel creak + pop!
+      this.playTone(210, 'triangle', 0.12, 0, 0.13, 320);
+      this.playTone(523.25, 'sine', 0.16, 0.09, 0.13);
+      this.playTone(659.25, 'sine', 0.18, 0.15, 0.11);
+    }
+  }
+
   playHintSound(): void {
     this.unlock();
     this.playTone(660, 'sine', 0.18, 0, 0.14);

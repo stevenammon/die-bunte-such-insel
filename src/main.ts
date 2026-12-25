@@ -15,7 +15,7 @@ import { OverlaysController } from './ui/overlays';
 const TIME_TOASTS: Record<TimeOfDay, string> = {
   day: '☀️ Sonniger Tag!',
   sunset: '🌅 Goldener Sonnenuntergang!',
-  night: '🌙 Magische Sternennacht!',
+  night: '🌙 Nacht-Modus – 🔦 Taschenlampe an!',
 };
 
 function describeDirection(x: number, z: number): string {
@@ -73,22 +73,60 @@ function bootstrap(): void {
     if (snap.hintCooldown > 0) return;
 
     const level = state.getCurrentLevel();
-    const unfound = level.items.filter((i) => !snap.foundIds.has(i.id));
-    if (unfound.length === 0) return;
+    const activeIds = new Set(snap.activeQuestIds);
+    const seekable = level.items.filter(
+      (i) => !snap.foundIds.has(i.id) && activeIds.has(i.id),
+    );
+    if (seekable.length === 0) return;
 
     const chosen = specificItemId
-      ? unfound.find((i) => i.id === specificItemId)
-      : snap.hintedId && unfound.some((i) => i.id === snap.hintedId)
-        ? unfound.find((i) => i.id === snap.hintedId)
-        : unfound[0];
+      ? seekable.find((i) => i.id === specificItemId)
+      : snap.hintedId && seekable.some((i) => i.id === snap.hintedId)
+        ? seekable.find((i) => i.id === snap.hintedId)
+        : seekable[0];
     if (!chosen) return;
 
     sound.playHintSound();
 
-    // Tiered hint in Knifflig: stage 1 = golden sky-beacon + directional clue, stage 2 = direct camera fly!
+    const sameTarget = snap.hintedId === chosen.id;
+
+    if (snap.difficulty === 'profi') {
+      // Profi 3-stage hint: 1 = Hot/Cold Radar, 2 = Golden Sky-Beacon, 3 = Camera Fly
+      if (!sameTarget || snap.hintStage === 0) {
+        state.setHint(chosen.id, 1);
+        engine?.focusHint(chosen.id, 'radar');
+        hud.showToast(`🧭 Heiß-Kalt-Radar aktiv für ${chosen.name}!`);
+        sound.speakSeekItem(chosen.id, chosen.name);
+        startHintCooldown(3);
+      } else if (snap.hintStage === 1) {
+        state.setHint(chosen.id, 2);
+        const target = engine?.focusHint(chosen.id, 'beacon');
+        const dirText = target
+          ? describeDirection(target.placedPos.x, target.placedPos.z)
+          : 'gut versteckt';
+        const hideClue = target?.hiddenInHideoutId
+          ? ' (in einem raschelnden Versteck!)'
+          : '';
+        hud.showToast(`✨ Lichtstrahl! ${chosen.name} liegt ${dirText}${hideClue}`);
+        sound.speakSeekItem(chosen.id, chosen.name);
+        startHintCooldown(5);
+      } else {
+        state.setHint(chosen.id, 3);
+        const target = engine?.focusHint(chosen.id, 'fly');
+        hud.showToast(
+          target?.hiddenInHideoutId
+            ? `👀 Schau mal – tippe das Versteck an (${chosen.name})!`
+            : `Schau mal nach: ${chosen.emoji} ${chosen.name}!`,
+        );
+        sound.speakHereItem(chosen.id, chosen.name);
+        startHintCooldown(9);
+      }
+      return;
+    }
+
+    // Knifflig 2-stage hint: 1 = Golden Sky-Beacon, 2 = Camera Fly
     const isKniffligBeaconStage =
-      snap.difficulty === 'knifflig' &&
-      !(snap.hintedId === chosen.id && snap.hintStage === 1);
+      snap.difficulty === 'knifflig' && !(sameTarget && snap.hintStage === 1);
 
     if (isKniffligBeaconStage) {
       state.setHint(chosen.id, 1);
@@ -96,15 +134,22 @@ function bootstrap(): void {
       const dirText = target
         ? describeDirection(target.placedPos.x, target.placedPos.z)
         : 'gut versteckt';
+      const hideClue = target?.hiddenInHideoutId
+        ? ' (in einem Versteck!)'
+        : '';
       hud.showToast(
-        `✨ Lichtstrahl an! ${chosen.emoji} ${chosen.name} liegt ${dirText}!`,
+        `✨ Lichtstrahl an! ${chosen.emoji} ${chosen.name} liegt ${dirText}${hideClue}`,
       );
       sound.speakSeekItem(chosen.id, chosen.name);
       startHintCooldown(4);
     } else {
       state.setHint(chosen.id, 2);
-      engine?.focusHint(chosen.id, 'fly');
-      hud.showToast(`Schau mal nach: ${chosen.emoji} ${chosen.name}!`);
+      const target = engine?.focusHint(chosen.id, 'fly');
+      hud.showToast(
+        target?.hiddenInHideoutId
+          ? `👀 Tippe das Versteck an für ${chosen.emoji} ${chosen.name}!`
+          : `Schau mal nach: ${chosen.emoji} ${chosen.name}!`,
+      );
       sound.speakHereItem(chosen.id, chosen.name);
       startHintCooldown(snap.difficulty === 'knifflig' ? 8 : 3);
     }
@@ -116,9 +161,11 @@ function bootstrap(): void {
       stopHintCooldown();
       syncEngineLevel();
       hud.showToast(
-        diff === 'knifflig'
-          ? '🧐 Knifflig-Modus aktiviert!'
-          : '😊 Normal-Modus aktiviert!',
+        diff === 'profi'
+          ? '🔍 Profi-Modus: 3 Schattenrisse, 4 Verstecke & Radar!'
+          : diff === 'knifflig'
+            ? '🧐 Knifflig-Modus aktiviert!'
+            : '😊 Normal-Modus aktiviert!',
       );
     }
   };
@@ -246,6 +293,12 @@ function bootstrap(): void {
         },
         onTargetFound: (target, clientX, clientY) => {
           const res = state.markFound(target.spec.id);
+          if (res.notActiveQuest) {
+            sound.playClick();
+            engine?.wobbleTarget(target.spec.id);
+            hud.showToast('🔍 Erst die 3 gesuchten Schätze oben finden!');
+            return;
+          }
           if (!res.newlyFound) return;
 
           engine?.markTargetFound(target.spec.id);
@@ -266,12 +319,19 @@ function bootstrap(): void {
             sound.speakFoundItem(target.spec.id, target.spec.name);
           }
         },
+        onHideoutOpened: (hideout) => {
+          sound.playHideoutOpen(hideout.kind);
+          hud.showToast(`✨ Aha! ${hideout.label} geöffnet!`);
+        },
         onPropTapped: (obstacleId) => {
           sound.playPropSound(obstacleId);
         },
         onCameraReset: () => {
           sound.playClick();
           hud.showToast('🎯 Übersicht zurückgesetzt');
+        },
+        onRadarUpdate: (temp, text) => {
+          hud.setRadar(temp, text);
         },
       });
       syncEngineLevel();

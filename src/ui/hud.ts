@@ -12,10 +12,12 @@ export interface HudActions {
   onToggleMute: () => void;
 }
 
+export type RadarTemperature = 'cold' | 'warm' | 'hot';
+
 const TIME_ICONS: Record<TimeOfDay, { icon: string; label: string }> = {
   day: { icon: '☀️', label: 'Tageszeit: Tag (klicken für Abend)' },
   sunset: { icon: '🌅', label: 'Tageszeit: Abend (klicken für Nacht)' },
-  night: { icon: '🌙', label: 'Tageszeit: Nacht (klicken für Tag)' },
+  night: { icon: '🔦', label: 'Tageszeit: Nacht mit Taschenlampe (klicken für Tag)' },
 };
 
 export class HudController {
@@ -23,6 +25,7 @@ export class HudController {
   private readonly worldTitle = document.getElementById('world-title');
   private readonly progressBadge = document.getElementById('progress-badge');
   private readonly cardsStrip = document.getElementById('cards-strip');
+  private readonly radarPill = document.getElementById('radar-pill');
   private readonly toastEl = document.getElementById('toast');
   private readonly btnHint = document.getElementById('btn-hint') as HTMLButtonElement | null;
   private readonly btnLevels = document.getElementById('btn-levels');
@@ -33,6 +36,7 @@ export class HudController {
 
   private toastTimer: number | null = null;
   private renderedLevelId: string | null = null;
+  private queueBadgeEl: HTMLDivElement | null = null;
   private readonly actions: HudActions;
 
   constructor(actions: HudActions) {
@@ -43,7 +47,7 @@ export class HudController {
       .forEach((btn) => {
         btn.addEventListener('click', () => {
           const diff = btn.dataset.diff as Difficulty | undefined;
-          if (diff === 'normal' || diff === 'knifflig') {
+          if (diff === 'normal' || diff === 'knifflig' || diff === 'profi') {
             this.actions.onSelectDifficulty(diff);
           }
         });
@@ -71,6 +75,7 @@ export class HudController {
         const isActive = d === snapshot.difficulty;
         btn.classList.toggle('active', isActive);
         btn.classList.toggle('hard', isActive && d === 'knifflig');
+        btn.classList.toggle('profi', isActive && d === 'profi');
       });
 
     if (this.cardsStrip && this.renderedLevelId !== level.id) {
@@ -85,18 +90,40 @@ export class HudController {
         card.addEventListener('click', () => this.actions.onCardClick(item.id));
         this.cardsStrip.appendChild(card);
       }
+      const badge = document.createElement('div');
+      badge.className = 'queue-pill hidden';
+      this.cardsStrip.appendChild(badge);
+      this.queueBadgeEl = badge;
     }
 
     if (this.cardsStrip) {
+      const isProfi = snapshot.difficulty === 'profi';
+      const activeSet = new Set(snapshot.activeQuestIds);
       this.cardsStrip
         .querySelectorAll<HTMLButtonElement>('.obj-card')
         .forEach((card) => {
           const id = card.dataset.itemId ?? '';
           const isFound = snapshot.foundIds.has(id);
           const isHinted = snapshot.hintedId === id && !isFound;
+          const isHiddenInProfi = isProfi && !isFound && !activeSet.has(id);
           card.classList.toggle('found', isFound);
           card.classList.toggle('hinted', isHinted);
+          card.classList.toggle('silhouette', isProfi);
+          card.classList.toggle('profi-hidden', isHiddenInProfi);
         });
+
+      if (this.queueBadgeEl) {
+        const waitingCount = Math.max(
+          0,
+          level.items.length - snapshot.foundIds.size - snapshot.activeQuestIds.length,
+        );
+        if (isProfi && waitingCount > 0) {
+          this.queueBadgeEl.classList.remove('hidden');
+          this.queueBadgeEl.textContent = `+${waitingCount} warten`;
+        } else {
+          this.queueBadgeEl.classList.add('hidden');
+        }
+      }
     }
 
     if (this.btnHint) {
@@ -106,10 +133,16 @@ export class HudController {
         this.btnHint.textContent = `💡 Tipp (${snapshot.hintCooldown}s)`;
       } else {
         this.btnHint.disabled = allFound;
-        this.btnHint.textContent =
-          snapshot.difficulty === 'knifflig' && snapshot.hintStage === 1
-            ? '💡 Zeigen!'
-            : '💡 Tipp';
+        if (snapshot.difficulty === 'profi' && snapshot.hintStage === 1) {
+          this.btnHint.textContent = '✨ Strahl!';
+        } else if (
+          (snapshot.difficulty === 'knifflig' && snapshot.hintStage === 1) ||
+          (snapshot.difficulty === 'profi' && snapshot.hintStage === 2)
+        ) {
+          this.btnHint.textContent = '💡 Zeigen!';
+        } else {
+          this.btnHint.textContent = '💡 Tipp';
+        }
       }
     }
 
@@ -126,6 +159,23 @@ export class HudController {
         snapshot.isMuted ? 'Ton einschalten' : 'Ton ausschalten',
       );
     }
+
+    // Hide radar automatically when no Profi stage-1 radar hint is active
+    if (!(snapshot.difficulty === 'profi' && snapshot.hintStage === 1 && snapshot.hintedId)) {
+      this.setRadar(null, '');
+    }
+  }
+
+  setRadar(temp: RadarTemperature | null, text: string): void {
+    if (!this.radarPill) return;
+    if (!temp) {
+      this.radarPill.classList.add('hidden');
+      this.radarPill.classList.remove('cold', 'warm', 'hot');
+      return;
+    }
+    this.radarPill.classList.remove('hidden', 'cold', 'warm', 'hot');
+    this.radarPill.classList.add(temp);
+    this.radarPill.textContent = text;
   }
 
   showToast(message: string): void {

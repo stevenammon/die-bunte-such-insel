@@ -35,7 +35,7 @@ export class OverlaysController {
       .forEach((btn) => {
         btn.addEventListener('click', () => {
           const diff = btn.dataset.diff as Difficulty | undefined;
-          if (diff === 'normal' || diff === 'knifflig') {
+          if (diff === 'normal' || diff === 'knifflig' || diff === 'profi') {
             this.actions.onSelectDifficulty(diff);
           }
         });
@@ -104,7 +104,8 @@ export class OverlaysController {
             const total = lvl?.items.length ?? 0;
             const hasNormal = lvl ? snapshot.completedNormalIds.has(lvl.id) : false;
             const hasKnifflig = lvl ? snapshot.completedKniffligIds.has(lvl.id) : false;
-            const stars = `${hasNormal ? '⭐' : ''}${hasKnifflig ? '🌟' : ''}`;
+            const hasProfi = lvl ? snapshot.completedProfiIds.has(lvl.id) : false;
+            const stars = `${hasNormal ? '⭐' : ''}${hasKnifflig ? '🌟' : ''}${hasProfi ? '👑' : ''}`;
             countEl.textContent = stars
               ? `${stars} Geschafft (${total})`
               : `${total} Schätze`;

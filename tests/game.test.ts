@@ -13,6 +13,10 @@ import { ALL_OBJECT_SPECS, LEVELS } from '../src/objects/catalog';
 import { createObjectMesh, hasObjectBuilder } from '../src/objects';
 import type { Difficulty } from '../src/types/game';
 import { buildWorld } from '../src/worlds';
+import {
+  createInteractiveHideout,
+  getHideoutCountForDifficulty,
+} from '../src/worlds/shared/hideouts';
 
 describe('Die bunte Such-Insel – Architektur & Integrität', () => {
   it('enthält exakt 6 Welten und 64 eindeutige Suchobjekte', () => {
@@ -34,8 +38,8 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     }
   });
 
-  it('platziert alle 64 Objekte in Normal & Knifflig mit 0 Box3-Clipping, echtem Versteck-Grad und garantierter 360°-Sichtbarkeit', () => {
-    const difficulties: Difficulty[] = ['normal', 'knifflig'];
+  it('platziert alle 64 Objekte in Normal, Knifflig & Profi mit 0 Box3-Clipping, echtem Versteck-Grad und garantierter 360°-Sichtbarkeit', () => {
+    const difficulties: Difficulty[] = ['normal', 'knifflig', 'profi'];
 
     for (const level of LEVELS) {
       const world = buildWorld(level.id);
@@ -46,10 +50,12 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
         let groundedCount = 0;
         let coverHuggingCount = 0;
         let occludedFromStartCount = 0;
+        const diffScale = diff === 'profi' ? 0.64 : diff === 'knifflig' ? 0.72 : 0.86;
+        const minOrbit = diff === 'profi' ? 2 : 3;
 
         for (const spec of level.items) {
           const visual = createObjectMesh(spec.id);
-          const scaleMult = (spec.scale ?? 1) * (diff === 'knifflig' ? 0.74 : 0.86);
+          const scaleMult = (spec.scale ?? 1) * diffScale;
           visual.scale.multiplyScalar(scaleMult);
           if (spec.rotY !== undefined) visual.rotation.y = spec.rotY;
 
@@ -83,7 +89,7 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
           expect(
             placed.visibleOrbitAngles,
             `Objekt ${level.id}/${spec.id} (${diff}) wäre zu stark vergraben (nur ${placed.visibleOrbitAngles}/12 Sichtwinkel)`,
-          ).toBeGreaterThanOrEqual(3);
+          ).toBeGreaterThanOrEqual(minOrbit);
 
           if (!spec.preserveY && !spec.anchorId) {
             groundedCount += 1;
@@ -278,5 +284,52 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     expect(() => sm.speakFoundItem('car', 'Rotes Auto')).not.toThrow();
     expect(() => sm.speakWorldWelcome('island', 'Sonnige Spiel-Insel')).not.toThrow();
     expect(() => sm.cancelSpeech()).not.toThrow();
+  });
+
+  it('bietet interaktive Verstecke, Wimmel-Decoys, Nischen und den 3-Karten-Profi-Modus in allen 6 Welten', () => {
+    expect(getHideoutCountForDifficulty('normal')).toBe(2);
+    expect(getHideoutCountForDifficulty('knifflig')).toBe(3);
+    expect(getHideoutCountForDifficulty('profi')).toBe(4);
+
+    for (const level of LEVELS) {
+      const world = buildWorld(level.id);
+      const decoys = world.group.getObjectByName('world-decoys');
+      expect(decoys, `Wimmel-Decoys fehlen in ${level.id}`).toBeDefined();
+      expect(decoys!.children.length).toBeGreaterThanOrEqual(14);
+      expect(world.nookAnchors?.length ?? 0).toBeGreaterThanOrEqual(2);
+
+      const hideout = createInteractiveHideout(
+        level.id,
+        level.items[0].id,
+        new THREE.Vector3(0, 0.5, 0),
+        0,
+        new THREE.Vector3(0.7, 0.7, 0.7),
+      );
+      expect(hideout.movingParts.length).toBeGreaterThan(0);
+      expect(hideout.hitSphere.layers.test(new THREE.Layers())).toBe(false);
+    }
+
+    // Profi 3-card quest queue enforcement & crown tracking
+    const state = new GameState(LEVELS);
+    state.setDifficulty('profi');
+    const snap1 = state.getSnapshot();
+    expect(snap1.activeQuestIds).toHaveLength(3);
+
+    const level = state.getCurrentLevel();
+    const inactiveItem = level.items.find(
+      (i) => !snap1.activeQuestIds.includes(i.id),
+    )!;
+    const blocked = state.markFound(inactiveItem.id);
+    expect(blocked.newlyFound).toBe(false);
+    expect(blocked.notActiveQuest).toBe(true);
+
+    // Solving items strictly via activeQuestIds completes the level and grants Profi crown
+    while (state.getSnapshot().activeQuestIds.length > 0) {
+      const nextId = state.getSnapshot().activeQuestIds[0];
+      const res = state.markFound(nextId);
+      expect(res.newlyFound).toBe(true);
+    }
+    expect(state.getSnapshot().winOpen).toBe(true);
+    expect(state.getSnapshot().completedProfiIds.has(level.id)).toBe(true);
   });
 });

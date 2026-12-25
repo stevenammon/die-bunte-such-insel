@@ -8,9 +8,17 @@ export type WorldId =
   | 'alps'
   | 'castle';
 
-export type Difficulty = 'normal' | 'knifflig';
+export type Difficulty = 'normal' | 'knifflig' | 'profi';
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
+
+export type HideoutKind =
+  | 'bush'
+  | 'crate'
+  | 'barrel'
+  | 'pod'
+  | 'snow_bush'
+  | 'haystack';
 
 export interface HiddenObjectSpec {
   id: string;
@@ -19,7 +27,7 @@ export interface HiddenObjectSpec {
   worldId: WorldId;
   /** Preferred world position in Normal mode */
   pos: [number, number, number];
-  /** Optional trickier position in Knifflig mode */
+  /** Optional trickier position in Knifflig / Profi mode */
   kniffligPos?: [number, number, number];
   /** Optional Y rotation in radians */
   rotY?: number;
@@ -65,12 +73,30 @@ export interface BuiltWorld {
   obstacles: WorldObstacle[];
   /** Named perch spots (top-center world coordinates) like a wooden post beside the lighthouse */
   anchors: Record<string, THREE.Vector3>;
+  /** Optional elevated/tucked hiding nooks (under tables, ledges, benches) for tricky placement */
+  nookAnchors?: THREE.Vector3[];
   /** Deterministic ground height lookup at (x, z) */
   getGroundY: (x: number, z: number) => number;
   /** Safe walkable radius for keeping anti-clipped items on the world platform */
   playRadius: number;
   /** Per-frame world animation hook */
   update: (elapsed: number, dt: number) => void;
+}
+
+export interface InteractiveHideout {
+  id: string;
+  kind: HideoutKind;
+  label: string;
+  targetId: string;
+  root: THREE.Group;
+  /** Lid mesh/group (hinge opens on X) or foliage tufts that part open */
+  movingParts: THREE.Object3D[];
+  hitSphere: THREE.Mesh;
+  opened: boolean;
+  /** 0 = closed, 0..1 = opening animation progress */
+  openAnim: number;
+  basePos: THREE.Vector3;
+  wigglePhase: number;
 }
 
 export interface ActiveTarget {
@@ -82,6 +108,10 @@ export interface ActiveTarget {
   hintBeacon: THREE.Mesh;
   found: boolean;
   foundAnim: number;
+  /** Pop-out reveal animation (0..1) when freed from an interactive hideout */
+  revealAnim: number;
+  /** Non-null while concealed inside a closed InteractiveHideout */
+  hiddenInHideoutId: string | null;
   baseY: number;
   baseRotY: number;
   placedPos: THREE.Vector3;

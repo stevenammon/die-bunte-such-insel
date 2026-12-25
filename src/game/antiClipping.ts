@@ -198,8 +198,8 @@ export function resolveSafePlacement(
     startCameraPos[1],
     startCameraPos[2],
   );
-  const rawPos =
-    difficulty === 'knifflig' && spec.kniffligPos ? spec.kniffligPos : spec.pos;
+  const isHard = difficulty === 'knifflig' || difficulty === 'profi';
+  const rawPos = isHard && spec.kniffligPos ? spec.kniffligPos : spec.pos;
 
   const evaluateMetrics = (worldBox: THREE.Box3) => {
     const center = new THREE.Vector3();
@@ -295,13 +295,17 @@ export function resolveSafePlacement(
     }
   }
 
-  // Deterministic preference: ~65% of grounded items in Normal and ~85% in Knifflig
-  // actively prefer start-camera-occluded cover nooks so the player MUST rotate & explore!
+  // Deterministic preference: Normal ~60%, Knifflig ~80%, Profi ~90% start-camera-occluded!
   const itemHash = deterministicHash(
     `${spec.worldId}:${spec.id}:${difficulty}:r${roundSeed}`,
   );
   const wantStartOccluded =
-    difficulty === 'knifflig' ? itemHash % 10 < 8 : itemHash % 10 < 6;
+    difficulty === 'profi'
+      ? itemHash % 10 < 9
+      : difficulty === 'knifflig'
+        ? itemHash % 10 < 8
+        : itemHash % 10 < 6;
+  const wantElevatedNook = isHard && itemHash % 4 === 0;
 
   // When roundSeed > 0, shift the item's preferred anchor sector around the island
   // so clicking "🔄 Neu" generates genuinely fresh hiding spots every single round!
@@ -326,6 +330,61 @@ export function resolveSafePlacement(
 
   const candidates: ScoredCandidate[] = [];
   const startAngle = ((itemHash % 360) * Math.PI) / 180;
+  const minVisible = difficulty === 'profi' ? 2 : difficulty === 'knifflig' ? 3 : 4;
+  const idealMaxVisible = difficulty === 'profi' ? 6 : difficulty === 'knifflig' ? 7 : 9;
+
+  const scoreAndPush = (
+    pos: THREE.Vector3,
+    exactBox: THREE.Box3,
+    extraBonus: number,
+  ): void => {
+    const metrics = evaluateMetrics(exactBox);
+    if (metrics.visibleOrbitAngles < minVisible) return;
+
+    const distFromPreferred = Math.hypot(pos.x - prefX, pos.z - prefZ);
+    let score = extraBonus - distFromPreferred * 1.15;
+
+    if (metrics.nearestCoverDist <= 0.45) {
+      score += 18.0;
+    } else if (metrics.nearestCoverDist <= 0.85) {
+      score += 11.0;
+    } else if (metrics.nearestCoverDist <= 1.25) {
+      score += 3.0;
+    } else {
+      score -= 18.0 + (metrics.nearestCoverDist - 1.25) * 6.0;
+    }
+
+    if (wantStartOccluded) {
+      score += metrics.occludedFromStart
+        ? difficulty === 'profi'
+          ? 20.0
+          : 16.0
+        : difficulty === 'profi'
+          ? -10.0
+          : -6.0;
+    } else {
+      score += metrics.occludedFromStart ? 4.0 : 2.0;
+    }
+
+    // Reward narrow peek-angle spots in Knifflig / Profi so players truly need to orbit & tilt!
+    if (
+      metrics.visibleOrbitAngles >= minVisible &&
+      metrics.visibleOrbitAngles <= idealMaxVisible
+    ) {
+      score += isHard ? 14.0 : 9.0;
+    } else if (metrics.visibleOrbitAngles <= idealMaxVisible + 2) {
+      score += 3.0;
+    } else {
+      score -= isHard ? 12.0 : 7.0;
+    }
+
+    candidates.push({
+      pos,
+      box: exactBox,
+      score,
+      ...metrics,
+    });
+  };
 
   const tryCandidate = (cx: number, cz: number, extraBonus = 0): void => {
     if (Math.hypot(cx, cz) > maxAllowedR) return;
@@ -341,44 +400,24 @@ export function resolveSafePlacement(
     if (findOverlappingObstacles(exactBox, world.obstacles).length > 0) return;
     if (overlapsAnyBox(exactBox, placedTargetBoxes)) return;
 
-    const metrics = evaluateMetrics(exactBox);
-    const minVisible = difficulty === 'knifflig' ? 3 : 4;
-    if (metrics.visibleOrbitAngles < minVisible) return;
-
-    const distFromPreferred = Math.hypot(cx - prefX, cz - prefZ);
-    let score = extraBonus - distFromPreferred * 1.15;
-
-    if (metrics.nearestCoverDist <= 0.45) {
-      score += 18.0;
-    } else if (metrics.nearestCoverDist <= 0.85) {
-      score += 11.0;
-    } else if (metrics.nearestCoverDist <= 1.25) {
-      score += 3.0;
-    } else {
-      score -= 18.0 + (metrics.nearestCoverDist - 1.25) * 6.0;
-    }
-
-    if (wantStartOccluded) {
-      score += metrics.occludedFromStart ? 16.0 : -6.0;
-    } else {
-      score += metrics.occludedFromStart ? 4.0 : 2.0;
-    }
-
-    if (metrics.visibleOrbitAngles >= minVisible && metrics.visibleOrbitAngles <= 9) {
-      score += 9.0;
-    } else if (metrics.visibleOrbitAngles <= 11) {
-      score += 3.0;
-    } else {
-      score -= 7.0;
-    }
-
-    candidates.push({
-      pos,
-      box: exactBox,
-      score,
-      ...metrics,
-    });
+    scoreAndPush(pos, exactBox, extraBonus);
   };
+
+  // 0) In Knifflig & Profi, also sample elevated world nooks (tops of crates, tables, walls, rocks)
+  if (wantElevatedNook && world.nookAnchors && world.nookAnchors.length > 0) {
+    for (const nook of world.nookAnchors) {
+      const pos = new THREE.Vector3(
+        nook.x,
+        nook.y - localBox.min.y + SURFACE_EPSILON,
+        nook.z,
+      );
+      const exactBox = makeCandidateBox(localBox, pos, 0);
+      const padTargetBox = makeCandidateBox(localBox, pos, TARGET_CLEARANCE);
+      if (findOverlappingObstacles(exactBox, world.obstacles).length > 0) continue;
+      if (overlapsAnyBox(padTargetBox, placedTargetBoxes)) continue;
+      scoreAndPush(pos, exactBox, 11.5);
+    }
+  }
 
   // A) Sample rings tightly hugging obstacles near the round's preferred sector
   const sortedObstacles = [...world.obstacles].sort((a, b) => {
@@ -391,7 +430,7 @@ export function resolveSafePlacement(
     return da - db;
   });
 
-  const obsToSample = sortedObstacles.slice(0, Math.min(12, sortedObstacles.length));
+  const obsToSample = sortedObstacles.slice(0, Math.min(14, sortedObstacles.length));
   for (const obs of obsToSample) {
     const oc = new THREE.Vector3();
     const os = new THREE.Vector3();

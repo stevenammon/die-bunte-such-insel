@@ -169,6 +169,12 @@ canvas {
   box-shadow: 0 3px 10px rgba(220, 38, 38, 0.35);
 }
 
+.diff-btn.active.profi {
+  background: linear-gradient(180deg, #8b5cf6 0%, #4c1d95 100%);
+  color: #fef08a;
+  box-shadow: 0 3px 12px rgba(76, 29, 149, 0.45);
+}
+
 /* Object Cards Strip */
 .cards-strip {
   display: flex;
@@ -216,6 +222,20 @@ canvas {
 .obj-card .emoji {
   font-size: 1.55rem;
   line-height: 1.1;
+  transition: filter 0.25s ease;
+}
+
+.obj-card.silhouette:not(.found) {
+  background: rgba(248, 250, 252, 0.95);
+  border-color: #a78bfa;
+}
+
+.obj-card.silhouette:not(.found) .emoji {
+  filter: brightness(0) contrast(1.25) opacity(0.84);
+}
+
+.obj-card.profi-hidden {
+  display: none;
 }
 
 .obj-card .label {
@@ -242,6 +262,53 @@ canvas {
   border-color: #f59e0b;
   background: #fef9c3;
   animation: cardPulse 0.8s ease-in-out infinite alternate;
+}
+
+.queue-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: rgba(76, 29, 149, 0.84);
+  color: #fef08a;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.2);
+  pointer-events: none;
+}
+
+/* Hot / Cold Radar Pill (Profi Stage-1 Hint) */
+.radar-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  border: 3px solid rgba(255, 255, 255, 0.95);
+  box-shadow: var(--glass-shadow);
+  pointer-events: none;
+  transition: background 0.25s ease, transform 0.2s ease;
+}
+
+.radar-pill.cold {
+  background: rgba(219, 234, 254, 0.94);
+  color: #1e3a8a;
+}
+
+.radar-pill.warm {
+  background: rgba(254, 243, 199, 0.95);
+  color: #92400e;
+}
+
+.radar-pill.hot {
+  background: linear-gradient(180deg, #fb923c 0%, #ef4444 100%);
+  color: #ffffff;
+  animation: cardPulse 0.7s ease-in-out infinite alternate;
 }
 
 @keyframes cardPulse {

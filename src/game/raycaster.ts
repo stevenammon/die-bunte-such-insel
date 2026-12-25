@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ActiveTarget, Difficulty } from '../types/game';
+import type { ActiveTarget, Difficulty, InteractiveHideout } from '../types/game';
 
 const SHARED_HIT_GEO = new THREE.SphereGeometry(1, 14, 10);
 const SHARED_HIT_MAT = new THREE.MeshBasicMaterial({
@@ -20,7 +20,8 @@ export function createHitSphere(
   const sphere = new THREE.Sphere();
   localBox.getBoundingSphere(sphere);
   const baseRadius = customRadius ?? Math.max(0.55, sphere.radius * 1.15);
-  const diffScale = difficulty === 'normal' ? 1.28 : 1.02;
+  const diffScale =
+    difficulty === 'normal' ? 1.28 : difficulty === 'knifflig' ? 1.02 : 0.9;
   const finalRadius = baseRadius * diffScale;
 
   const mesh = new THREE.Mesh(SHARED_HIT_GEO, SHARED_HIT_MAT);
@@ -52,7 +53,7 @@ export function createHintRing(localBox: THREE.Box3): THREE.Mesh {
 }
 
 /**
- * Tall shimmering golden light pillar used for Knifflig Stage-1 hints so players
+ * Tall shimmering golden light pillar used for Knifflig/Profi hints so players
  * spot the neighborhood from afar as they orbit the 3D world.
  */
 export function createHintBeacon(localBox: THREE.Box3): THREE.Mesh {
@@ -73,16 +74,20 @@ export interface TargetPickerOptions {
   domElement: HTMLElement;
   camera: THREE.Camera;
   getTargets: () => readonly ActiveTarget[];
+  getHideouts?: () => readonly InteractiveHideout[];
   getWorldGroup: () => THREE.Object3D | null;
   isInputBlocked: () => boolean;
   onTargetPick: (target: ActiveTarget, clientX: number, clientY: number) => void;
+  onHideoutPick?: (hideout: InteractiveHideout, clientX: number, clientY: number) => void;
   onPropPick?: (obstacleId: string, propRoot: THREE.Object3D, point: THREE.Vector3) => void;
   onEmptyDoubleTap?: () => void;
+  onPointerMoveNdc?: (ndcX: number, ndcY: number) => void;
 }
 
 /**
  * Reliable getBoundingClientRect()-based pointer picker with drag-vs-tap filtering,
- * interactive world-prop tapping, and empty-space double-tap camera reset.
+ * interactive hideout opening, world-prop tapping, night-flashlight tracking,
+ * and empty-space double-tap camera reset.
  */
 export class TargetPicker {
   private readonly raycaster = new THREE.Raycaster();
@@ -95,12 +100,18 @@ export class TargetPicker {
   private readonly handlePointerDown = (e: PointerEvent): void => {
     if (this.opts.isInputBlocked()) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    this.updatePointerNdc(e.clientX, e.clientY);
     this.downPos = {
       x: e.clientX,
       y: e.clientY,
       time: performance.now(),
       pointerId: e.pointerId,
     };
+  };
+
+  private readonly handlePointerMove = (e: PointerEvent): void => {
+    if (this.opts.isInputBlocked()) return;
+    this.updatePointerNdc(e.clientX, e.clientY);
   };
 
   private readonly handlePointerUp = (e: PointerEvent): void => {
@@ -114,20 +125,28 @@ export class TargetPicker {
     const elapsed = performance.now() - start.time;
     if (dist > 14 || elapsed > 550) return;
 
+    // 1. Check closed interactive hideouts first (must open them before picking the concealed item!)
+    const hideout = this.pickHideoutAtClientCoords(e.clientX, e.clientY);
+    if (hideout) {
+      this.opts.onHideoutPick?.(hideout, e.clientX, e.clientY);
+      return;
+    }
+
+    // 2. Check visible unfound hidden objects
     const picked = this.pickAtClientCoords(e.clientX, e.clientY);
     if (picked) {
       this.opts.onTargetPick(picked, e.clientX, e.clientY);
       return;
     }
 
-    // Check if the player tapped an interactive decorative world prop (cannon, lighthouse, tree, etc.)
+    // 3. Check decorative world props & decoys
     const propHit = this.pickWorldPropAtClientCoords(e.clientX, e.clientY);
     if (propHit) {
       this.opts.onPropPick?.(propHit.id, propHit.root, propHit.point);
       return;
     }
 
-    // Double-tap on empty ocean/sky resets the camera smoothly to overview
+    // 4. Double-tap on empty ocean/sky resets the camera smoothly to overview
     const now = performance.now();
     if (now - this.lastEmptyTapTime < 360) {
       this.lastEmptyTapTime = 0;
@@ -144,8 +163,18 @@ export class TargetPicker {
   constructor(opts: TargetPickerOptions) {
     this.opts = opts;
     opts.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    opts.domElement.addEventListener('pointermove', this.handlePointerMove);
     opts.domElement.addEventListener('pointerup', this.handlePointerUp);
     opts.domElement.addEventListener('pointercancel', this.handlePointerCancel);
+  }
+
+  private updatePointerNdc(clientX: number, clientY: number): void {
+    if (!this.opts.onPointerMoveNdc) return;
+    const rect = this.opts.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.opts.onPointerMoveNdc(nx, ny);
   }
 
   private setRayFromClient(clientX: number, clientY: number): boolean {
@@ -157,10 +186,44 @@ export class TargetPicker {
     return true;
   }
 
+  private pickHideoutAtClientCoords(
+    clientX: number,
+    clientY: number,
+  ): InteractiveHideout | null {
+    const hideouts = this.opts.getHideouts?.().filter((h) => !h.opened) ?? [];
+    if (hideouts.length === 0 || !this.setRayFromClient(clientX, clientY)) return null;
+
+    this.raycaster.layers.set(1);
+    const spheres = hideouts.map((h) => h.hitSphere);
+    const hits = this.raycaster.intersectObjects(spheres, false);
+    if (hits.length > 0) {
+      const hitObj = hits[0].object;
+      const found = hideouts.find((h) => h.hitSphere === hitObj);
+      if (found) return found;
+    }
+
+    // Fallback: direct geometry hit on closed hideouts
+    this.raycaster.layers.set(0);
+    const roots = hideouts.map((h) => h.root);
+    const geoHits = this.raycaster.intersectObjects(roots, true);
+    if (geoHits.length > 0) {
+      let cur: THREE.Object3D | null = geoHits[0].object;
+      while (cur) {
+        const match = hideouts.find((h) => h.root === cur);
+        if (match) return match;
+        cur = cur.parent;
+      }
+    }
+    return null;
+  }
+
   pickAtClientCoords(clientX: number, clientY: number): ActiveTarget | null {
     if (!this.setRayFromClient(clientX, clientY)) return null;
 
-    const targets = this.opts.getTargets().filter((t) => !t.found);
+    // Only pick unfound targets that are NOT currently concealed inside a closed hideout
+    const targets = this.opts
+      .getTargets()
+      .filter((t) => !t.found && t.hiddenInHideoutId === null);
     if (targets.length === 0) return null;
 
     const hitSpheres = targets.map((t) => t.hitSphere);
@@ -196,7 +259,9 @@ export class TargetPicker {
     if (!worldGroup || !this.setRayFromClient(clientX, clientY)) return null;
 
     this.raycaster.layers.set(0);
-    const props = worldGroup.children.filter((c) => c.name.startsWith('obs-'));
+    const props = worldGroup.children.filter(
+      (c) => c.name.startsWith('obs-') || c.name === 'world-decoys',
+    );
     if (props.length === 0) return null;
 
     const hits = this.raycaster.intersectObjects(props, true);
@@ -204,6 +269,9 @@ export class TargetPicker {
 
     let cur: THREE.Object3D | null = hits[0].object;
     while (cur && cur.parent !== worldGroup) {
+      if (cur.name.startsWith('decoy-')) {
+        return { id: cur.name, root: cur, point: hits[0].point.clone() };
+      }
       cur = cur.parent;
     }
     if (cur && cur.name.startsWith('obs-')) {
@@ -218,6 +286,7 @@ export class TargetPicker {
 
   dispose(): void {
     this.opts.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.opts.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.opts.domElement.removeEventListener('pointerup', this.handlePointerUp);
     this.opts.domElement.removeEventListener(
       'pointercancel',
