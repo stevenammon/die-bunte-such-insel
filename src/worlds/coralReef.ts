@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createGlidingMantaRay } from '../graphics/livingDetails';
 import { createInstancedPebbles } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
-import { createStoneWallSegment, createWoodenCrateStack } from './shared/clutterProps';
+import { createWoodenCrateStack } from './shared/clutterProps';
 import {
   createRock,
   createWideLandscapeTerrain,
@@ -16,6 +16,12 @@ import {
   pbrSurfaceMat,
 } from './shared/materials';
 import { upgradePropWithScannedGltf } from './shared/propAssets';
+import {
+  createAtlantisTempleGate,
+  createBubbleClamGeyser,
+  createConnectedPath,
+  createPathLantern,
+} from './shared/storyVignettes';
 
 function createCoralTree(color: number, scale = 1): THREE.Group {
   const g = new THREE.Group();
@@ -188,10 +194,57 @@ export function buildCoralReefWorld(): BuiltWorld {
   sunkenCrates.rotation.y = -0.45;
   b.addObstacle('reef-sunken-crates', sunkenCrates);
 
-  const reefWall = createStoneWallSegment(2.3, 0.9);
-  reefWall.position.set(-1.6, getGroundY(-1.6, 3.1) - 0.04, 3.1);
-  reefWall.rotation.y = 0.35;
-  b.addObstacle('reef-ancient-wall', reefWall);
+  // Connected turquoise seabed stepping-stone trail linking Submarine Hatch -> Pearl Pedestal -> Atlantis Gate -> Bubble Clam!
+  const reefTrail = createConnectedPath(
+    [
+      [
+        [-1.35, -1.25],
+        [-0.35, -1.55],
+        [0.45, -1.55],
+      ],
+      [
+        [-1.35, -1.25],
+        [-1.4, 0.95],
+        [-1.6, 3.1],
+        [-0.1, 3.3],
+        [2.2, 2.55],
+      ],
+      [
+        [-1.4, 0.95],
+        [0.5, 0.75],
+        [1.85, 0.65],
+      ],
+    ],
+    getGroundY,
+    { style: 'stepping_stones', width: 0.92, tint: 0x9ec8cc },
+  );
+  b.addGround(reefTrail);
+
+  // Functional Sunken Atlantis Temple Gateway spanning directly across the seabed stepping-stone path!
+  const templeGate = createAtlantisTempleGate();
+  templeGate.position.set(-1.6, getGroundY(-1.6, 3.1) - 0.06, 3.1);
+  templeGate.rotation.y = 0.35;
+  b.addObstacle('atlantis-temple-gate', templeGate);
+
+  // Playful Giant Bubble-Clam Geyser with glowing pearl along the reef trail!
+  const bubbleClam = createBubbleClamGeyser();
+  bubbleClam.position.set(2.45, getGroundY(2.45, 2.5) - 0.04, 2.5);
+  bubbleClam.rotation.y = -0.65;
+  b.addObstacle('reef-bubble-clam', bubbleClam);
+
+  // Bioluminescent coral path lanterns illuminating the Atlantis gateway & submarine path
+  for (const [idx, [lx, lz, ry]] of (
+    [
+      [-0.65, -0.35, 0.4],
+      [-2.55, 2.25, -0.5],
+      [1.25, 2.95, 2.3],
+    ] as [number, number, number][]
+  ).entries()) {
+    const lantern = createPathLantern(0x2dd4bf, 'coral');
+    lantern.position.set(lx, getGroundY(lx, lz) - 0.04, lz);
+    lantern.rotation.y = ry;
+    b.addObstacle(`reef-lantern-${idx}`, lantern);
+  }
 
   for (const [i, [rx, rz, rs]] of (
     [

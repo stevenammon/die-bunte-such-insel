@@ -627,6 +627,41 @@ export class SoundManager {
       // Soft comic cannon "plopp-boom!"
       this.playTone(175, 'triangle', 0.24, 0, 0.22, 46);
       this.playTone(95, 'sine', 0.28, 0.02, 0.18, 38);
+    } else if (obstacleId.includes('campfire')) {
+      // Warm cozy fire crackle + bubbling pot pop
+      this.playTone(220, 'triangle', 0.08, 0, 0.12, 340);
+      this.playTone(480, 'sine', 0.09, 0.06, 0.1, 640);
+      this.playTone(310, 'sine', 0.11, 0.13, 0.09, 520);
+    } else if (obstacleId.includes('mailbox')) {
+      // Cheerful mailbox flag "pling-pling!"
+      this.playTone(784, 'sine', 0.16, 0, 0.14);
+      this.playTone(1046.5, 'sine', 0.24, 0.09, 0.15);
+    } else if (
+      obstacleId.includes('clam') ||
+      obstacleId.includes('atlantis') ||
+      obstacleId.includes('well')
+    ) {
+      // Playful underwater bubble bloop-bloop!
+      this.playTone(310, 'sine', 0.12, 0, 0.13, 620);
+      this.playTone(430, 'sine', 0.14, 0.08, 0.13, 860);
+    } else if (obstacleId.includes('beehive')) {
+      // Gentle playful bee buzz-hum
+      this.playTone(240, 'triangle', 0.14, 0, 0.1, 290);
+      this.playTone(285, 'triangle', 0.14, 0.11, 0.09, 250);
+    } else if (
+      obstacleId.includes('lantern') ||
+      obstacleId.includes('beacon') ||
+      obstacleId.includes('crystal') ||
+      obstacleId.includes('picnic')
+    ) {
+      // Magical sparkle chime
+      this.playTone(880, 'sine', 0.18, 0, 0.11);
+      this.playTone(1174.66, 'sine', 0.2, 0.07, 0.1);
+      this.playTone(1318.5, 'sine', 0.24, 0.14, 0.09);
+    } else if (obstacleId.includes('snowman') || obstacleId.includes('ski-lift')) {
+      // Crisp wintry sleigh-bell chime
+      this.playTone(1046.5, 'sine', 0.14, 0, 0.11);
+      this.playTone(1567.98, 'sine', 0.22, 0.08, 0.1);
     } else if (obstacleId.includes('lighthouse') || obstacleId.includes('windmill')) {
       // Maritime / breezy bell ping
       this.playTone(659.25, 'sine', 0.3, 0, 0.14);

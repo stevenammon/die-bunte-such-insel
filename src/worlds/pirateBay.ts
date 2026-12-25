@@ -18,9 +18,15 @@ import {
   createBeachedRowboat,
   createCanvasLeanTo,
   createStoneWallSegment,
-  createTimberFenceSegment,
   createWoodenCrateStack,
 } from './shared/clutterProps';
+import {
+  createBuntingLine,
+  createCampfireVignette,
+  createConnectedPath,
+  createPathLantern,
+  createPirateMapTable,
+} from './shared/storyVignettes';
 import {
   createBarrel,
   createCoastalCliffCluster,
@@ -455,15 +461,69 @@ export function buildPirateBayWorld(): BuiltWorld {
   crateStack2.rotation.y = -0.5;
   b.addObstacle('pirate-crates-2', crateStack2);
 
-  const palisade = createTimberFenceSegment(2.3, false);
-  palisade.position.set(-1.3, getGroundY(-1.3, -4.4) - 0.04, -4.4);
-  palisade.rotation.y = 0.2;
-  b.addObstacle('pirate-palisade', palisade);
+  // Connected weathered plank boardwalk linking Ship Cove -> Smuggler Camp -> Cannon Bastion -> Lighthouse & Sea Arch!
+  const pirateBoardwalk = createConnectedPath(
+    [
+      [
+        [-3.4, 4.1],
+        [-3.0, 2.0],
+        [-1.3, 0.7],
+        [0.45, -0.35],
+        [2.9, -2.0],
+      ],
+      [
+        [-1.3, 0.7],
+        [-2.0, -1.1],
+        [-2.6, -2.4],
+      ],
+      [
+        [0.45, -0.35],
+        [1.45, 2.1],
+        [2.25, 3.8],
+      ],
+    ],
+    getGroundY,
+    { style: 'plank_boardwalk', width: 0.9, tint: 0x8a6440, borderTint: 0x5c3f26 },
+  );
+  b.addGround(pirateBoardwalk);
 
-  const ruinWall = createStoneWallSegment(2.1, 0.92);
-  ruinWall.position.set(-0.3, getGroundY(-0.3, 3.6) - 0.04, 3.6);
-  ruinWall.rotation.y = -0.22;
-  b.addObstacle('pirate-ruin-wall', ruinWall);
+  // Functional stone cannon bastion parapet positioned right beside the naval cannon facing the bay!
+  const cannonParapet = createStoneWallSegment(1.9, 0.68);
+  cannonParapet.position.set(0.68, getGroundY(0.68, 0.85) - 0.04, 0.85);
+  cannonParapet.rotation.y = -0.9;
+  b.addObstacle('pirate-cannon-parapet', cannonParapet);
+
+  // Crackling pirate smuggler campfire with bubbling stew cauldron & treasure-map planning table!
+  const pirateFire = createCampfireVignette(true);
+  pirateFire.group.position.set(-2.35, getGroundY(-2.35, 2.25) - 0.04, 2.25);
+  b.addObstacle('pirate-campfire', pirateFire.group);
+
+  const mapTable = createPirateMapTable();
+  mapTable.position.set(-1.2, getGroundY(-1.2, 3.35) - 0.04, 3.35);
+  mapTable.rotation.y = 0.35;
+  b.addObstacle('pirate-map-table', mapTable);
+
+  for (const [idx, [lx, lz, ry]] of (
+    [
+      [-2.5, 3.85, 0.5],
+      [2.4, -1.05, -2.2],
+    ] as [number, number, number][]
+  ).entries()) {
+    const lantern = createPathLantern(0xffcf70, 'iron');
+    lantern.position.set(lx, getGroundY(lx, lz) - 0.04, lz);
+    lantern.rotation.y = ry;
+    b.addObstacle(`pirate-lantern-${idx}`, lantern);
+  }
+
+  // Maritime signal bunting strung from Lighthouse gallery down toward the Parrot Post
+  b.addDecorOnly(
+    createBuntingLine(
+      [3.35, getGroundY(3.35, -2.4) + 3.4, -2.4],
+      [1.95, getGroundY(1.95, -1.75) + 1.55, -1.75],
+      [0xdc2626, 0xfacc15, 0x0f172a, 0xf8fafc, 0x0284c7],
+      0.38,
+    ),
+  );
 
   const extraBarrels = new THREE.Group();
   const eb1 = createBarrel(0.9);
@@ -664,6 +724,7 @@ export function buildPirateBayWorld(): BuiltWorld {
       foam.update(elapsed);
       surfWaves.update(elapsed);
       gulls.update(elapsed);
+      pirateFire.update(elapsed);
     },
   };
 }

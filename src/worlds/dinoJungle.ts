@@ -10,7 +10,6 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
-  createStoneWallSegment,
   createTreeStump,
   createWoodenCrateStack,
   createWoodshed,
@@ -24,6 +23,13 @@ import {
 } from './shared/helpers';
 import { clearcoatMat, glassMat, glowMat, pbrSurfaceMat } from './shared/materials';
 import { upgradePropWithScannedGltf } from './shared/propAssets';
+import {
+  createCampfireVignette,
+  createConnectedPath,
+  createDirectionSignpost,
+  createFossilDigSite,
+  createPathLantern,
+} from './shared/storyVignettes';
 
 export function buildDinoJungleWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -144,11 +150,59 @@ export function buildDinoJungleWorld(): BuiltWorld {
   arch.rotation.y = 0.55;
   b.addObstacle('dino-stone-arch', arch);
 
-  // Ancient mossy stone wall & giant tree stumps
-  const wall = createStoneWallSegment(2.3, 0.88);
-  wall.position.set(0.4, getGroundY(0.4, 3.6) - 0.04, 3.6);
-  wall.rotation.y = -0.22;
-  b.addObstacle('dino-ruin-wall', wall);
+  // Connected jungle explorer dirt trails linking Camp -> Fossil Dig Site -> Stone Arch, Lagoon & Volcano Pedestal!
+  const jungleTrail = createConnectedPath(
+    [
+      [
+        [2.7, -1.6],
+        [1.2, -0.3],
+        [0.15, 1.45],
+        [-1.55, 2.55],
+        [-3.0, 3.45],
+      ],
+      [
+        [1.2, -0.3],
+        [0.85, -1.6],
+        [0.65, -2.55],
+      ],
+      [
+        [0.15, 1.45],
+        [1.45, 2.0],
+        [2.15, 2.3],
+      ],
+    ],
+    getGroundY,
+    { style: 'dirt_trail', width: 0.92, tint: 0x8f714c, borderTint: 0x614a2f },
+  );
+  b.addGround(jungleTrail);
+
+  // Playful roped Dinosaur Fossil Dig Site with exposed ribs right along the explorer trail!
+  const digSite = createFossilDigSite();
+  digSite.position.set(0.35, getGroundY(0.35, 3.65) - 0.04, 3.65);
+  digSite.rotation.y = -0.22;
+  b.addObstacle('dino-digsite', digSite);
+
+  // Explorer research campfire with stew cauldron beside the camp shelter
+  const dinoFire = createCampfireVignette(true);
+  dinoFire.group.position.set(2.3, getGroundY(2.3, -1.55) - 0.04, -1.55);
+  b.addObstacle('dino-campfire', dinoFire.group);
+
+  const dinoSign = createDirectionSignpost(0x6e4c2e);
+  dinoSign.position.set(0.95, getGroundY(0.95, 0.45) - 0.04, 0.45);
+  b.addObstacle('dino-signpost', dinoSign);
+
+  // Warm explorer torch lanterns framing the prehistoric Stone Arch entrance
+  for (const [idx, [lx, lz, ry]] of (
+    [
+      [-2.15, 2.55, -0.6],
+      [-4.1, 4.35, 2.4],
+    ] as [number, number, number][]
+  ).entries()) {
+    const lantern = createPathLantern(0xffa94d, 'wood');
+    lantern.position.set(lx, getGroundY(lx, lz) - 0.04, lz);
+    lantern.rotation.y = ry;
+    b.addObstacle(`dino-lantern-${idx}`, lantern);
+  }
 
   for (const [i, [sx, sz, sc]] of (
     [
@@ -310,6 +364,7 @@ export function buildDinoJungleWorld(): BuiltWorld {
       clouds.update(dt);
       smoke.update(elapsed);
       grass.update(elapsed);
+      dinoFire.update(elapsed);
       pteroPivot.rotation.y = elapsed * 0.42;
       wingL.rotation.z = Math.sin(elapsed * 5.2) * 0.34;
       wingR.rotation.z = -Math.sin(elapsed * 5.2) * 0.34;

@@ -11,12 +11,18 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
-  createStoneWallSegment,
-  createTimberFenceSegment,
   createTreeStump,
   createWoodenCrateStack,
   createWoodshed,
 } from './shared/clutterProps';
+import {
+  createBuntingLine,
+  createConnectedPath,
+  createDirectionSignpost,
+  createFairyPicnicRing,
+  createMailboxVignette,
+  createPathLantern,
+} from './shared/storyVignettes';
 import {
   createDistantTreeRing,
   createOakTree,
@@ -461,10 +467,71 @@ export function buildMagicForestWorld(): BuiltWorld {
   stump2.position.set(-4.2, getGroundY(-4.2, -1.2) - 0.04, -1.2);
   b.addObstacle('forest-stump-2', stump2);
 
-  const ruin = createStoneWallSegment(2.2, 0.96);
-  ruin.position.set(1.8, getGroundY(1.8, -4.1) - 0.04, -4.1);
-  ruin.rotation.y = 0.5;
-  b.addObstacle('forest-ruin-wall', ruin);
+  // Connected magical stepping-stone trail linking Treehouse door -> Bridge -> Mushroom House, Toadstools & Crystal Spring
+  b.addGround(
+    createConnectedPath(
+      [
+        [
+          [-1.5, -1.8],
+          [-0.6, -0.4],
+          [0.3, 1.1],
+          [1.6, 2.5],
+          [2.5, 3.6],
+        ],
+        [
+          [-0.6, -0.4],
+          [-2.0, 0.5],
+          [-3.4, 1.4],
+        ],
+        [
+          [-0.6, -0.4],
+          [1.4, -1.2],
+          [2.9, -2.0],
+        ],
+      ],
+      getGroundY,
+      { style: 'stepping_stones', width: 0.85, tint: 0xc2bcb0 },
+    ),
+  );
+
+  // Playful Fairy Picnic Ring (stump table + 3 mushroom stools + golden teapot) beside the stream
+  const fairyPicnic = createFairyPicnicRing();
+  fairyPicnic.position.set(1.8, getGroundY(1.8, -3.6) - 0.04, -3.6);
+  b.addObstacle('fairy-picnic-ring', fairyPicnic);
+
+  // Cute fairy mailbox right beside the Mushroom House entrance!
+  const fairyMailbox = createMailboxVignette(0xec4899);
+  fairyMailbox.position.set(-3.1, getGroundY(-3.1, 2.2) - 0.03, 2.2);
+  fairyMailbox.rotation.y = 0.7;
+  b.addObstacle('fairy-mailbox', fairyMailbox);
+
+  // Trail intersection signpost & 3 glowing fairy path lanterns marking bridge & entrances
+  const forestSign = createDirectionSignpost(0x755236);
+  forestSign.position.set(-0.9, getGroundY(-0.9, 0.5) - 0.03, 0.5);
+  b.addObstacle('forest-signpost', forestSign);
+
+  for (const [idx, [lx, lz, ry]] of (
+    [
+      [-0.85, 1.45, 0.4],
+      [1.45, 0.85, -2.6],
+      [-2.4, -1.5, 0.8],
+    ] as [number, number, number][]
+  ).entries()) {
+    const lamp = createPathLantern(0xffe08a, 'wood');
+    lamp.position.set(lx, getGroundY(lx, lz) - 0.03, lz);
+    lamp.rotation.y = ry;
+    b.addObstacle(`forest-lantern-${idx}`, lamp);
+  }
+
+  // Cheerful fairy bunting garlands strung from Treehouse eaves to Giant Mushroom & Mushroom House
+  b.addDecorOnly(
+    createBuntingLine(
+      [-0.4, getGroundY(-1.6, -3.4) + 2.6, -2.4],
+      [3.1, getGroundY(3.6, -2.5) + 2.0, -2.2],
+      [0xf472b6, 0xfacc15, 0x38bdf8, 0xa78bfa, 0x4ade80],
+      0.55,
+    ),
+  );
 
   const woodshed = createWoodshed(0.9, false);
   woodshed.position.set(-4.5, getGroundY(-4.5, 3.2) - 0.04, 3.2);
@@ -475,11 +542,6 @@ export function buildMagicForestWorld(): BuiltWorld {
   crates.position.set(3.2, getGroundY(3.2, 1.4) - 0.04, 1.4);
   crates.rotation.y = -0.3;
   b.addObstacle('forest-crates', crates);
-
-  const fence = createTimberFenceSegment(2.1, false);
-  fence.position.set(-0.2, getGroundY(-0.2, 4.7) - 0.04, 4.7);
-  fence.rotation.y = 0.2;
-  b.addObstacle('forest-fence', fence);
 
   for (const [i, [rx, rz]] of (
     [

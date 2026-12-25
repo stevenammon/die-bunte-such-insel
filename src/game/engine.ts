@@ -416,11 +416,37 @@ export class GameEngine {
       },
       onPropPick: (obstacleId, propRoot, point) => {
         this.triggerPropWobble(propRoot);
-        if (obstacleId.includes('cannon') || obstacleId.includes('volcano')) {
+        if (obstacleId.includes('campfire')) {
+          this.spawnDiscoverySparks(point, 0xff7b29, 12, false);
+          this.spawnDiscoverySparks(point, 0xfef08a, 8, true);
+        } else if (obstacleId.includes('cannon') || obstacleId.includes('volcano')) {
           this.spawnDiscoverySparks(point, 0xff944d, 10, false);
           this.spawnDiscoverySparks(point, 0xe2e8f0, 8, true);
-        } else if (obstacleId.includes('crystal') || obstacleId.includes('radar')) {
-          this.spawnDiscoverySparks(point, 0x38bdf8, 10, false);
+        } else if (
+          obstacleId.includes('clam') ||
+          obstacleId.includes('atlantis') ||
+          obstacleId.includes('well')
+        ) {
+          this.spawnDiscoverySparks(point, 0x38bdf8, 12, true);
+          this.spawnDiscoverySparks(point, 0xe0f2fe, 8, true);
+        } else if (obstacleId.includes('snowman') || obstacleId.includes('ski-lift')) {
+          this.spawnDiscoverySparks(point, 0xe0f2fe, 12, true);
+          this.spawnDiscoverySparks(point, 0x7dd3fc, 6, false);
+        } else if (obstacleId.includes('beehive')) {
+          this.spawnDiscoverySparks(point, 0xfacc15, 12, true);
+        } else if (obstacleId.includes('mailbox') || obstacleId.includes('picnic') || obstacleId.includes('map-table')) {
+          this.spawnDiscoverySparks(point, 0xf472b6, 8, false);
+          this.spawnDiscoverySparks(point, 0xfef08a, 8, false);
+        } else if (obstacleId.includes('digsite') || obstacleId.includes('sandcastle')) {
+          this.spawnDiscoverySparks(point, 0xfcd34d, 10, false);
+        } else if (
+          obstacleId.includes('crystal') ||
+          obstacleId.includes('radar') ||
+          obstacleId.includes('beacon')
+        ) {
+          this.spawnDiscoverySparks(point, 0x38bdf8, 12, false);
+        } else if (obstacleId.includes('lantern')) {
+          this.spawnDiscoverySparks(point, 0xffe08a, 10, true);
         } else {
           this.spawnDiscoverySparks(point, 0xfff3b0, 6, false);
         }

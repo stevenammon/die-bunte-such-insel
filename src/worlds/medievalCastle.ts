@@ -22,6 +22,12 @@ import {
   createWoodenCrateStack,
 } from './shared/clutterProps';
 import {
+  createBuntingLine,
+  createCampfireVignette,
+  createConnectedPath,
+  createPathLantern,
+} from './shared/storyVignettes';
+import {
   createBarrel,
   createDistantTreeRing,
   createOakTree,
@@ -292,10 +298,78 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   crates.rotation.y = 0.3;
   b.addObstacle('castle-crates', crates);
 
-  const wallSeg = createStoneWallSegment(2.2, 0.92);
-  wallSeg.position.set(-1.7, getGroundY(-1.7, 4.7) - 0.04, 4.7);
-  wallSeg.rotation.y = 0.28;
-  b.addObstacle('castle-wall-seg', wallSeg);
+  // Connected cobblestone Royal Avenue leading directly from Drawbridge -> Royal Pedestal -> Castle Portcullis + branches!
+  b.addGround(
+    createConnectedPath(
+      [
+        [
+          [0, 7.1],
+          [0, 4.4],
+          [0, 1.25],
+          [0, -1.7],
+        ],
+        [
+          [0, 2.2],
+          [1.6, 2.0],
+          [2.9, 1.9],
+        ],
+        [
+          [0, 0.2],
+          [1.4, -0.4],
+          [2.3, -0.9],
+        ],
+        [
+          [0, 0.8],
+          [-1.8, 0.9],
+          [-3.2, 0.85],
+        ],
+      ],
+      getGroundY,
+      { style: 'cobble', width: 1.05, tint: 0xd0c8b8 },
+    ),
+  );
+
+  // Functional Gatehouse Parapet Walls flanking the drawbridge entrance symmetrically (protecting the moat edge!)
+  for (const [side, id] of [
+    [-1, 'castle-gate-wall-left'],
+    [1, 'castle-gate-wall-right'],
+  ] as [number, string][]) {
+    const guardWall = createStoneWallSegment(2.1, 0.95);
+    guardWall.position.set(side * 2.35, getGroundY(side * 2.35, 6.25) - 0.04, 6.25);
+    guardWall.rotation.y = -side * 0.28;
+    b.addObstacle(id, guardWall);
+  }
+
+  // Iron Gatehouse Lanterns welcoming travelers off the drawbridge
+  for (const [idx, sx] of [-1.25, 1.25].entries()) {
+    const lantern = createPathLantern(0xffb85c, 'iron');
+    lantern.position.set(sx, getGroundY(sx, 6.4) - 0.03, 6.4);
+    lantern.rotation.y = sx < 0 ? 0.2 : Math.PI - 0.2;
+    b.addObstacle(`castle-gate-lantern-${idx}`, lantern);
+  }
+
+  // Crackling Knight Campfire & stew cauldron beside the Tournament Pavilion
+  const knightFire = createCampfireVignette(true);
+  knightFire.group.position.set(-2.9, getGroundY(-2.9, 0.2) - 0.03, 0.2);
+  b.addObstacle('castle-campfire', knightFire.group);
+
+  // Festive Medieval Tournament Bunting stretched from Castle Keep turrets to Tent & Market Stall
+  b.addDecorOnly(
+    createBuntingLine(
+      [-1.7, getGroundY(0, -3.2) + 3.1, -2.0],
+      [-4.1, getGroundY(-4.3, 0.8) + 2.2, 0.8],
+      [0xdc2626, 0xfacc15, 0x2563eb, 0xfef3c7],
+      0.55,
+    ),
+  );
+  b.addDecorOnly(
+    createBuntingLine(
+      [1.7, getGroundY(0, -3.2) + 3.1, -2.0],
+      [2.8, getGroundY(2.8, -1.2) + 1.8, -1.2],
+      [0xfacc15, 0x2563eb, 0xdc2626, 0xfef3c7],
+      0.45,
+    ),
+  );
 
   for (const [i, [x, z, s]] of (
     [
@@ -431,6 +505,7 @@ export function buildMedievalCastleWorld(): BuiltWorld {
       moat.update(dt);
       clouds.update(dt);
       grassTufts.update(elapsed);
+      knightFire.update(elapsed);
     },
   };
 }

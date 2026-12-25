@@ -18,6 +18,7 @@ import {
   metalMat,
 } from './shared/materials';
 import { upgradePropWithScannedGltf } from './shared/propAssets';
+import { createConnectedPath, createPathLantern } from './shared/storyVignettes';
 
 export function buildSpaceStationWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -253,10 +254,55 @@ export function buildSpaceStationWorld(): BuiltWorld {
   fuel.rotation.y = -0.35;
   b.addObstacle('space-fuel-tanks', fuel);
 
-  const blastWall = createStoneWallSegment(2.2, 0.9);
-  blastWall.position.set(0.3, getGroundY(0.3, -4.2) - 0.04, -4.2);
-  blastWall.rotation.y = 0.15;
-  b.addObstacle('space-blast-wall', blastWall);
+  // Connected titanium lunar walkway linking Bio-Dome Airlock -> Launchpad -> Radar Tower, Solar Array & Energy Pylon!
+  const lunarWalkway = createConnectedPath(
+    [
+      [
+        [-1.55, 0.25],
+        [-0.35, 1.05],
+        [1.55, 1.95],
+        [2.75, 2.3],
+      ],
+      [
+        [-0.35, 1.05],
+        [1.1, -0.8],
+        [2.9, -2.5],
+      ],
+      [
+        [-0.35, 1.05],
+        [-2.4, 1.15],
+        [-4.2, 1.35],
+      ],
+      [
+        [-0.35, 1.05],
+        [0.15, 2.35],
+        [0.4, 3.15],
+      ],
+    ],
+    getGroundY,
+    { style: 'lunar_walkway', width: 0.9, tint: 0x9aa4b2, borderTint: 0x38bdf8 },
+  );
+  b.addGround(lunarWalkway);
+
+  // Functional Rocket Exhaust Blast Deflector positioned directly beside the Launchpad shielding Cargo & Bio-Dome!
+  const blastDeflector = createStoneWallSegment(1.95, 0.92);
+  blastDeflector.position.set(1.92, getGroundY(1.92, 1.25) - 0.04, 1.25);
+  blastDeflector.rotation.y = 0.72;
+  b.addObstacle('space-blast-deflector', blastDeflector);
+
+  // Illuminated lunar corridor beacons guiding astronauts along the walkways
+  for (const [idx, [bx, bz, ry]] of (
+    [
+      [-0.95, 0.95, -0.6],
+      [1.35, 2.55, 2.1],
+      [1.85, -1.55, -2.4],
+    ] as [number, number, number][]
+  ).entries()) {
+    const beacon = createPathLantern(0x38bdf8, 'tech');
+    beacon.position.set(bx, getGroundY(bx, bz) - 0.04, bz);
+    beacon.rotation.y = ry;
+    b.addObstacle(`space-beacon-${idx}`, beacon);
+  }
 
   // Distant Photorealistic Banded Gas Giant (Saturn with translucent Cassini-division ice rings!)
   const planet = new THREE.Group();

@@ -452,6 +452,7 @@ function bootstrap(): void {
   const canvasContainer = document.getElementById('game-canvas-container');
   if (canvasContainer) {
     try {
+      let lastPropToastAt = 0;
       engine = new GameEngine(canvasContainer, {
         isInputBlocked: () => {
           const snap = state.getSnapshot();
@@ -579,6 +580,40 @@ function bootstrap(): void {
         },
         onPropTapped: (obstacleId) => {
           sound.playPropSound(obstacleId);
+          const now = performance.now();
+          if (now - lastPropToastAt < 1400) return;
+          let msg: string | null = null;
+          if (obstacleId.includes('campfire')) {
+            msg = '🔥 Knister, knister! Im Kessel blubbert eine leckere Suppe!';
+          } else if (obstacleId.includes('mailbox')) {
+            msg = '📬 Klingeling! Ein geheimer Schatzbrief im Briefkasten!';
+          } else if (obstacleId.includes('sandcastle')) {
+            msg = '🏖️ Eine tolle Sandburg mit bunten Fähnchen!';
+          } else if (obstacleId.includes('fairy-picnic')) {
+            msg = '🍄 Die Feen laden zum Zauber-Teepicknick ein!';
+          } else if (obstacleId.includes('map-table')) {
+            msg = '🗺️ Das rote X auf der Schatzkarte zeigt den Weg!';
+          } else if (obstacleId.includes('snowman')) {
+            msg = '⛄ Hallo Schneemann! Seine Karottennase wackelt!';
+          } else if (obstacleId.includes('ski-lift')) {
+            msg = '🚡 Kling! Die Bergbahn schwebt hoch zu den Gipfeln!';
+          } else if (obstacleId.includes('digsite')) {
+            msg = '🦴 Oho! Hier graben Forscher nach riesigen Dino-Knochen!';
+          } else if (obstacleId.includes('bubble-clam')) {
+            msg = '🫧 Blubb-blubb! Die Riesenmuschel pustet Perlenblasen!';
+          } else if (obstacleId.includes('atlantis-temple-gate')) {
+            msg = '🏛️ Die geheimnisvollen Runen von Atlantis leuchten auf!';
+          } else if (obstacleId.includes('beehive')) {
+            msg = '🐝 Summ-summ! Die fleißigen Bienen sammeln Honig!';
+          } else if (obstacleId.includes('signpost')) {
+            msg = '🪧 Folge den Wegen – überall gibt es etwas zu entdecken!';
+          } else if (obstacleId.includes('lantern') || obstacleId.includes('beacon')) {
+            msg = '🏮 Die Weglaterne funkelt dir den Pfad entlang!';
+          }
+          if (msg) {
+            lastPropToastAt = now;
+            hud.showToast(msg);
+          }
         },
         onCameraReset: () => {
           sound.playClick();

@@ -7,11 +7,17 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
-  createStoneWallSegment,
-  createTimberFenceSegment,
   createWoodenCrateStack,
   createWoodshed,
 } from './shared/clutterProps';
+import {
+  createBuntingLine,
+  createConnectedPath,
+  createFunctionalFenceEnclosure,
+  createMailboxVignette,
+  createPathLantern,
+  createSnowmanGuard,
+} from './shared/storyVignettes';
 import {
   createDistantTreeRing,
   createPineTree,
@@ -247,20 +253,107 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   crates.rotation.y = 0.35;
   b.addObstacle('alps-crates', crates);
 
-  const fence1 = createTimberFenceSegment(2.3, true);
-  fence1.position.set(-2.4, getGroundY(-2.4, 2.6) - 0.04, 2.6);
-  fence1.rotation.y = 0.3;
-  b.addObstacle('alps-fence-1', fence1);
+  // Connected cleared alpine boardwalk & snow trail from Chalet door -> Signpost -> Igloo, Ski-Lift & Ice Pond!
+  b.addGround(
+    createConnectedPath(
+      [
+        [
+          [-2.0, -0.9],
+          [-1.1, 0.3],
+          [-0.3, 1.4],
+          [1.2, 1.6],
+          [2.1, 2.3],
+        ],
+        [
+          [-0.3, 1.4],
+          [1.3, 0.0],
+          [2.5, -1.5],
+        ],
+        [
+          [-0.3, 1.4],
+          [0.1, -1.5],
+          [0.5, -4.0],
+        ],
+      ],
+      getGroundY,
+      { style: 'plank_boardwalk', width: 0.82, tint: 0x8d6846, borderTint: 0xdce8f5 },
+    ),
+  );
 
-  const fence2 = createTimberFenceSegment(2.1, true);
-  fence2.position.set(3.8, getGroundY(3.8, -0.3) - 0.04, -0.3);
-  fence2.rotation.y = -0.6;
-  b.addObstacle('alps-fence-2', fence2);
+  // Functional snow-capped Chalet Courtyard & Ice-Pond Wooden Safety Fence (replaces isolated wall/fences!)
+  const chaletFence = createFunctionalFenceEnclosure(
+    [
+      [-4.1, 0.1],
+      [-3.5, 2.4],
+      [-1.3, 3.0],
+    ],
+    getGroundY,
+    { snowy: true, height: 0.78 },
+  );
+  b.addObstacle('alps-chalet-fence', chaletFence);
 
-  const stoneWall = createStoneWallSegment(2.1, 0.85);
-  stoneWall.position.set(-0.4, getGroundY(-0.4, 3.8) - 0.04, 3.8);
-  stoneWall.rotation.y = -0.25;
-  b.addObstacle('alps-stone-wall', stoneWall);
+  // Second upper Ski-Lift Mountain Pylon + tensioned Steel Cable so the gondola glides logically along a real cable!
+  const upperLiftX = 4.6;
+  const upperLiftZ = -5.6;
+  const upperLiftY = getGroundY(upperLiftX, upperLiftZ);
+  const upperPylon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.22, 3.6, 12),
+    metalMat(0x525e6c, 0.34),
+  );
+  upperPylon.position.set(upperLiftX, upperLiftY + 1.75, upperLiftZ);
+  b.addDecorOnly(upperPylon);
+  const upperBar = new THREE.Mesh(
+    new THREE.BoxGeometry(1.6, 0.14, 0.16),
+    metalMat(0x525e6c, 0.34),
+  );
+  upperBar.position.set(upperLiftX, upperLiftY + 3.48, upperLiftZ);
+  b.addDecorOnly(upperBar);
+
+  const cableStart = new THREE.Vector3(0.5 + 0.85, getGroundY(0.5, -4.6) + 3.28, -4.6);
+  const cableEnd = new THREE.Vector3(upperLiftX, upperLiftY + 3.42, upperLiftZ);
+  const cableCurve = new THREE.CatmullRomCurve3([
+    cableStart,
+    cableStart.clone().lerp(cableEnd, 0.5).add(new THREE.Vector3(0, -0.22, 0)),
+    cableEnd,
+  ]);
+  b.addDecorOnly(
+    new THREE.Mesh(
+      new THREE.TubeGeometry(cableCurve, 14, 0.022, 6, false),
+      metalMat(0x1f2937, 0.3),
+    ),
+  );
+
+  // Cute alpine mailbox right beside the Chalet front door + greeting Snowman Guard beside the Ice Pond!
+  const alpsMailbox = createMailboxVignette(0xdc2626);
+  alpsMailbox.position.set(-1.35, getGroundY(-1.35, -0.8) - 0.03, -0.8);
+  alpsMailbox.rotation.y = 0.5;
+  b.addObstacle('alps-mailbox', alpsMailbox);
+
+  const snowmanGuard = createSnowmanGuard();
+  snowmanGuard.position.set(0.6, getGroundY(0.6, 3.1) - 0.03, 3.1);
+  snowmanGuard.rotation.y = 0.45;
+  b.addObstacle('alps-snowman-guard', snowmanGuard);
+
+  // Warm Alpine Path Lanterns & cheerful Ski-Festival Bunting
+  for (const [idx, [lx, lz, ry]] of (
+    [
+      [-1.1, 1.2, 0.2],
+      [2.1, -0.9, -2.5],
+    ] as [number, number, number][]
+  ).entries()) {
+    const lamp = createPathLantern(0xffd97d, 'wood');
+    lamp.position.set(lx, getGroundY(lx, lz) - 0.03, lz);
+    lamp.rotation.y = ry;
+    b.addObstacle(`alps-lantern-${idx}`, lamp);
+  }
+  b.addDecorOnly(
+    createBuntingLine(
+      [-1.5, getGroundY(-2.5, -2.2) + 2.3, -1.2],
+      [-0.3, getGroundY(-0.3, 1.4) + 1.65, 1.4],
+      [0xdc2626, 0x38bdf8, 0xfacc15, 0xffffff],
+      0.38,
+    ),
+  );
 
   // Fine drifting snowflakes
   const snowCount = 110;
@@ -325,7 +418,15 @@ export function buildSnowAlpsWorld(): BuiltWorld {
     playRadius: playAreaRadius - 0.55,
     getGroundY,
     update: (elapsed, dt) => {
-      gondolaPivot.rotation.z = Math.sin(elapsed * 1.8) * 0.12;
+      // Smoothly glide the cable-car gondola back & forth along the tensioned steel cable!
+      const rideT = 0.5 + 0.42 * Math.sin(elapsed * 0.42);
+      const ridePos = cableCurve.getPoint(rideT);
+      gondolaPivot.position.set(
+        ridePos.x - lift.position.x,
+        ridePos.y - lift.position.y,
+        ridePos.z - lift.position.z,
+      );
+      gondolaPivot.rotation.z = Math.sin(elapsed * 1.8) * 0.08;
       clouds.update(dt);
       smoke.update(elapsed);
       eagles.update(elapsed);

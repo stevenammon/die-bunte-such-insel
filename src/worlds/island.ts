@@ -23,10 +23,18 @@ import {
   createBeachUmbrella,
   createBeachedRowboat,
   createPicnicTable,
-  createTimberFenceSegment,
   createWoodenCrateStack,
   createWoodshed,
 } from './shared/clutterProps';
+import {
+  createBuntingLine,
+  createConnectedPath,
+  createDirectionSignpost,
+  createFunctionalFenceEnclosure,
+  createMailboxVignette,
+  createPathLantern,
+  createSandcastleVignette,
+} from './shared/storyVignettes';
 import {
   createCoastalCliffCluster,
   createOakTree,
@@ -453,15 +461,86 @@ export function buildIslandWorld(): BuiltWorld {
   shed.rotation.y = 0.65;
   b.addObstacle('island-woodshed', shed);
 
-  const fence1 = createTimberFenceSegment(2.3, false);
-  fence1.position.set(-0.3, getGroundY(-0.3, -1.2) - 0.04, -1.2);
-  fence1.rotation.y = 0.25;
-  b.addObstacle('island-fence-1', fence1);
+  // Connected cobble garden paths linking Cottage door -> Crossroads -> Windmill, Picnic Pond, Playground & Pier!
+  const islandPaths = createConnectedPath(
+    [
+      [
+        [-1.9, -0.5],
+        [-0.8, 0.25],
+        [-0.1, 0.7],
+        [0.45, 3.3],
+        [0.8, 6.7],
+      ],
+      [
+        [-0.8, 0.25],
+        [0.9, -1.1],
+        [2.3, -2.5],
+      ],
+      [
+        [-0.1, 0.7],
+        [1.55, 0.55],
+        [2.5, 0.45],
+        [3.1, 1.9],
+      ],
+      [
+        [-0.1, 0.7],
+        [-1.4, 1.6],
+        [-2.0, 2.3],
+      ],
+    ],
+    getGroundY,
+    { style: 'cobble', width: 0.88, tint: 0xd6cfc2, borderTint: 0x9b9284 },
+  );
+  b.addGround(islandPaths);
 
-  const fence2 = createTimberFenceSegment(2.1, false);
-  fence2.position.set(4.5, getGroundY(4.5, -2.6) - 0.04, -2.6);
-  fence2.rotation.y = -0.7;
-  b.addObstacle('island-fence-2', fence2);
+  // Functional L-shaped cottage garden fence wrapping the Woodshed & Cottage backyard
+  const cottageFence = createFunctionalFenceEnclosure(
+    [
+      [-5.1, -1.6],
+      [-4.6, -0.2],
+      [-3.45, -0.15],
+    ],
+    getGroundY,
+    { height: 0.78 },
+  );
+  b.addObstacle('island-cottage-fence', cottageFence);
+
+  // Playful coastal storytelling vignettes: Mailbox, Crossroads Signpost, Beach Sandcastle, Pier Lanterns & Bunting!
+  const mailbox = createMailboxVignette(0x2563eb);
+  mailbox.position.set(-1.15, getGroundY(-1.15, -0.55) - 0.04, -0.55);
+  mailbox.rotation.y = 0.5;
+  b.addObstacle('island-mailbox', mailbox);
+
+  const signpost = createDirectionSignpost(0x7c5434);
+  signpost.position.set(-0.55, getGroundY(-0.55, 0.95) - 0.04, 0.95);
+  b.addObstacle('island-signpost', signpost);
+
+  const sandcastle = createSandcastleVignette();
+  sandcastle.position.set(-2.95, getGroundY(-2.95, 4.45) - 0.04, 4.45);
+  sandcastle.rotation.y = 0.4;
+  b.addObstacle('island-sandcastle', sandcastle);
+
+  for (const [idx, [lx, lz, ry]] of (
+    [
+      [-0.05, 6.2, -0.35],
+      [1.65, 6.2, 2.8],
+    ] as [number, number, number][]
+  ).entries()) {
+    const lantern = createPathLantern(0xffe08a, 'wood');
+    lantern.position.set(lx, getGroundY(lx, lz) - 0.04, lz);
+    lantern.rotation.y = ry;
+    b.addObstacle(`island-lantern-${idx}`, lantern);
+  }
+
+  // Cheerful summer festival bunting strung from Cottage eaves to Windmill gallery
+  b.addDecorOnly(
+    createBuntingLine(
+      [-1.3, getGroundY(-1.3, -1.6) + 2.35, -1.6],
+      [2.1, getGroundY(2.1, -3.3) + 2.15, -3.3],
+      [0xef4444, 0xfacc15, 0x38bdf8, 0x4ade80, 0xf472b6],
+      0.55,
+    ),
+  );
 
   // Weathered timber coastal pier with pilings
   const pier = new THREE.Group();

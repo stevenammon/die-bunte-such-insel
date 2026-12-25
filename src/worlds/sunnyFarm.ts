@@ -11,7 +11,6 @@ import type { BuiltWorld } from '../types/game';
 import {
   createHaystack,
   createMedievalCart,
-  createTimberFenceSegment,
   createWoodenCrateStack,
 } from './shared/clutterProps';
 import {
@@ -34,6 +33,15 @@ import {
   pbrSurfaceMat,
   plushMat,
 } from './shared/materials';
+import {
+  createBeehiveStand,
+  createBuntingLine,
+  createConnectedPath,
+  createDirectionSignpost,
+  createFunctionalFenceEnclosure,
+  createMailboxVignette,
+  createPathLantern,
+} from './shared/storyVignettes';
 
 export function buildSunnyFarmWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -230,20 +238,81 @@ export function buildSunnyFarmWorld(): BuiltWorld {
   garden.rotation.y = 0.22;
   b.addObstacle('farm-veggie-garden', garden);
 
-  // Wooden farm fences, haystacks, wooden cart, barrels & crates
-  for (const [i, [fx, fz, ry]] of (
+  // Connected farmyard dirt lane linking Barn Door -> Haybale Square -> Windmill, Veggie Garden & Duck Pond!
+  const farmLane = createConnectedPath(
     [
-      [-4.6, 0.6, 1.25],
-      [1.8, 3.8, -0.35],
-      [4.5, 0.2, -1.1],
-      [-0.6, 4.7, 0.18],
+      [
+        [-1.8, -1.05],
+        [-0.75, 0.35],
+        [0.3, 1.65],
+        [2.05, 2.35],
+        [2.95, 2.75],
+      ],
+      [
+        [-0.75, 0.35],
+        [1.1, -0.95],
+        [2.95, -2.1],
+      ],
+      [
+        [0.3, 1.65],
+        [-1.05, 2.45],
+        [-2.05, 2.85],
+      ],
+    ],
+    getGroundY,
+    { style: 'dirt_trail', width: 0.98, tint: 0xb39164, borderTint: 0x806542 },
+  );
+  b.addGround(farmLane);
+
+  // Functional U-shaped livestock paddock enclosure with wooden water trough along the meadow!
+  const paddockFence = createFunctionalFenceEnclosure(
+    [
+      [-0.7, 4.75],
+      [1.75, 4.45],
+      [4.95, 1.6],
+      [4.55, -0.35],
+    ],
+    getGroundY,
+    { height: 0.86, withTrough: true },
+  );
+  b.addObstacle('farm-paddock-fence', paddockFence);
+
+  // Playful farm vignettes: Beehive stand beside veggie garden, Mailbox beside Barn, Signpost, Lanterns & Bunting!
+  const beehives = createBeehiveStand();
+  beehives.position.set(-4.35, getGroundY(-4.35, 1.45) - 0.04, 1.45);
+  beehives.rotation.y = 0.85;
+  b.addObstacle('farm-beehives', beehives);
+
+  const mailbox = createMailboxVignette(0xdc2626);
+  mailbox.position.set(-0.9, getGroundY(-0.9, -1.1) - 0.04, -1.1);
+  mailbox.rotation.y = 0.4;
+  b.addObstacle('farm-mailbox', mailbox);
+
+  const signpost = createDirectionSignpost(0x7c5434);
+  signpost.position.set(-0.4, getGroundY(-0.4, 0.85) - 0.04, 0.85);
+  b.addObstacle('farm-signpost', signpost);
+
+  for (const [idx, [lx, lz, ry]] of (
+    [
+      [-2.35, -0.65, -0.5],
+      [2.15, -1.75, 2.5],
     ] as [number, number, number][]
   ).entries()) {
-    const fence = createTimberFenceSegment(2.3, false);
-    fence.position.set(fx, getGroundY(fx, fz) - 0.04, fz);
-    fence.rotation.y = ry;
-    b.addObstacle(`farm-fence-${i}`, fence);
+    const lantern = createPathLantern(0xffe08a, 'wood');
+    lantern.position.set(lx, getGroundY(lx, lz) - 0.04, lz);
+    lantern.rotation.y = ry;
+    b.addObstacle(`farm-lantern-${idx}`, lantern);
   }
+
+  // Cheerful harvest-festival bunting strung from Barn loft to Farm Windmill!
+  b.addDecorOnly(
+    createBuntingLine(
+      [-0.95, getGroundY(-0.95, -2.2) + 2.45, -2.2],
+      [3.2, getGroundY(3.2, -2.8) + 2.75, -2.8],
+      [0xf59e0b, 0xef4444, 0x4ade80, 0x38bdf8, 0xfacc15],
+      0.52,
+    ),
+  );
 
   const cart = createMedievalCart(0.95);
   cart.position.set(2.3, getGroundY(2.3, 0.2) - 0.04, 0.2);
