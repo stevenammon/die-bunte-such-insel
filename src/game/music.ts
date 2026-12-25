@@ -185,6 +185,69 @@ function buildWorldSoundscapes(): Record<WorldId, WorldSoundscapeSpec> {
       padCutoffHz: 740,
       reverbWet: 0.64,
     },
+    dino: {
+      id: 'dino',
+      title: 'Urzeit-Regenwald',
+      ambience: 'forest_breeze',
+      ambienceLevel: 0.56,
+      primaryVoice: 'harp',
+      secondaryVoice: 'warmFlute',
+      chords: [
+        [45, 52, 57, 60, 64], // Am9
+        [53, 57, 60, 64, 69], // Fmaj7
+        [48, 55, 59, 62, 67], // Cmaj9
+        [50, 57, 60, 64, 67], // Dm11
+        [43, 50, 55, 59, 64], // G6
+      ],
+      melodyScale: [60, 62, 64, 67, 69, 72, 74, 76], // Warm lush jungle pentatonic
+      chordIntervalSec: [8.5, 11.8],
+      phrasePauseSec: [3.8, 7.2],
+      noteStepSec: [0.54, 1.0],
+      padCutoffHz: 720,
+      reverbWet: 0.68,
+    },
+    reef: {
+      id: 'reef',
+      title: 'Tiefsee-Zauber',
+      ambience: 'island_surf',
+      ambienceLevel: 0.44,
+      primaryVoice: 'spaceChime',
+      secondaryVoice: 'celesta',
+      chords: [
+        [48, 55, 59, 62, 67], // Cmaj9
+        [50, 57, 60, 64, 69], // Dm9
+        [52, 59, 62, 67, 71], // Em9
+        [53, 57, 60, 64, 67], // Fmaj9
+        [43, 50, 55, 59, 64], // G6/9
+      ],
+      melodyScale: [64, 67, 69, 71, 74, 76, 79, 83], // Shimmering underwater harmonics
+      chordIntervalSec: [9.5, 13.0],
+      phrasePauseSec: [4.4, 8.2],
+      noteStepSec: [0.64, 1.2],
+      padCutoffHz: 600,
+      reverbWet: 0.78,
+    },
+    farm: {
+      id: 'farm',
+      title: 'Sommerwiese',
+      ambience: 'castle_meadow',
+      ambienceLevel: 0.5,
+      primaryVoice: 'feltPiano',
+      secondaryVoice: 'harp',
+      chords: [
+        [43, 50, 55, 59, 62], // Gmaj7
+        [48, 55, 59, 62, 67], // Cmaj9
+        [52, 55, 59, 62, 67], // Em7
+        [50, 57, 62, 64, 69], // D6sus
+        [45, 52, 55, 60, 64], // Am7
+      ],
+      melodyScale: [62, 64, 67, 69, 71, 74, 76, 79], // Warm pastoral G major pentatonic
+      chordIntervalSec: [8.5, 11.5],
+      phrasePauseSec: [3.9, 7.2],
+      noteStepSec: [0.56, 1.05],
+      padCutoffHz: 780,
+      reverbWet: 0.6,
+    },
   };
 }
 
@@ -244,6 +307,7 @@ export class BackgroundMusicPlayer {
   private usingExternalTrack = false;
 
   private readonly targetVolume = 0.34;
+  private volumeScale = 1.0;
 
   attachContext(ctx: AudioContext): void {
     if (this.ctx === ctx) return;
@@ -322,6 +386,11 @@ export class BackgroundMusicPlayer {
   setMuted(muted: boolean): void {
     this.muted = muted;
     this.updateMasterGain(0.24);
+  }
+
+  setVolumeScale(scale: number): void {
+    this.volumeScale = clamp(scale, 0, 1.5);
+    this.updateMasterGain(0.18);
   }
 
   /**
@@ -465,11 +534,13 @@ export class BackgroundMusicPlayer {
   private updateMasterGain(fadeSec: number): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const target = this.muted
-      ? 0.0001
-      : this.ducked
-        ? this.targetVolume * 0.34
-        : this.targetVolume;
+    const base = this.targetVolume * this.volumeScale;
+    const target =
+      this.muted || base <= 0.001
+        ? 0.0001
+        : this.ducked
+          ? base * 0.34
+          : base;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setTargetAtTime(target, now, Math.max(0.03, fadeSec / 3));
   }

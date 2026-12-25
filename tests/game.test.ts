@@ -19,12 +19,12 @@ import {
 } from '../src/worlds/shared/hideouts';
 
 describe('Die bunte Such-Insel – Architektur & Integrität', () => {
-  it('enthält exakt 6 Welten und 64 eindeutige Suchobjekte', () => {
-    expect(LEVELS).toHaveLength(6);
-    expect(ALL_OBJECT_SPECS).toHaveLength(64);
+  it('enthält exakt 9 Welten und 94 eindeutige Suchobjekte', () => {
+    expect(LEVELS).toHaveLength(9);
+    expect(ALL_OBJECT_SPECS).toHaveLength(94);
 
     const uniqueIds = new Set(ALL_OBJECT_SPECS.map((o) => o.id));
-    expect(uniqueIds.size).toBe(64);
+    expect(uniqueIds.size).toBe(94);
 
     for (const spec of ALL_OBJECT_SPECS) {
       expect(hasObjectBuilder(spec.id)).toBe(true);
@@ -38,7 +38,7 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     }
   });
 
-  it('platziert alle 64 Objekte in Normal, Knifflig & Profi mit 0 Box3-Clipping, echtem Versteck-Grad und garantierter 360°-Sichtbarkeit', () => {
+  it('platziert alle 94 Objekte in Normal, Knifflig & Profi mit 0 Box3-Clipping, echtem Versteck-Grad und garantierter 360°-Sichtbarkeit', () => {
     const difficulties: Difficulty[] = ['normal', 'knifflig', 'profi'];
 
     for (const level of LEVELS) {
@@ -258,6 +258,7 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
       'seek_1',
       'here_0',
       'reshuffle',
+      'bonus_found',
       ...LEVELS.flatMap((l) => [`world_${l.id}`, `win_${l.id}`]),
       ...ALL_OBJECT_SPECS.map((item) => `item_${item.id}`),
     ];
@@ -282,11 +283,12 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     // Headless safety
     const sm = new SoundManager();
     expect(() => sm.speakFoundItem('car', 'Rotes Auto')).not.toThrow();
-    expect(() => sm.speakWorldWelcome('island', 'Sonnige Spiel-Insel')).not.toThrow();
+    expect(() => sm.speakBonusFound()).not.toThrow();
+    expect(() => sm.speakWorldWelcome('dino', 'Dino-Dschungel')).not.toThrow();
     expect(() => sm.cancelSpeech()).not.toThrow();
   });
 
-  it('bietet interaktive Verstecke, Wimmel-Decoys, Nischen und den 3-Karten-Profi-Modus in allen 6 Welten', () => {
+  it('bietet interaktive Verstecke, Wimmel-Decoys, Nischen, Schatz-Album, Bonus-Eier & Mixer in allen 9 Welten', () => {
     expect(getHideoutCountForDifficulty('normal')).toBe(2);
     expect(getHideoutCountForDifficulty('knifflig')).toBe(3);
     expect(getHideoutCountForDifficulty('profi')).toBe(4);
@@ -309,7 +311,7 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
       expect(hideout.hitSphere.layers.test(new THREE.Layers())).toBe(false);
     }
 
-    // Profi 3-card quest queue enforcement & crown tracking
+    // Profi 3-card quest queue enforcement, Album collection, Bonus Egg & Audio Mixer
     const state = new GameState(LEVELS);
     state.setDifficulty('profi');
     const snap1 = state.getSnapshot();
@@ -323,7 +325,6 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     expect(blocked.newlyFound).toBe(false);
     expect(blocked.notActiveQuest).toBe(true);
 
-    // Solving items strictly via activeQuestIds completes the level and grants Profi crown
     while (state.getSnapshot().activeQuestIds.length > 0) {
       const nextId = state.getSnapshot().activeQuestIds[0];
       const res = state.markFound(nextId);
@@ -331,5 +332,15 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     }
     expect(state.getSnapshot().winOpen).toBe(true);
     expect(state.getSnapshot().completedProfiIds.has(level.id)).toBe(true);
+    expect(state.getSnapshot().discoveredItemIds.size).toBeGreaterThanOrEqual(
+      level.items.length,
+    );
+
+    expect(state.markBonusFound('dino')).toBe(true);
+    expect(state.getSnapshot().discoveredBonusWorlds.has('dino')).toBe(true);
+
+    const updatedAudio = state.updateAudioSettings({ musicVol: 0.4, profiSoundHints: false });
+    expect(updatedAudio.musicVol).toBe(0.4);
+    expect(updatedAudio.profiSoundHints).toBe(false);
   });
 });

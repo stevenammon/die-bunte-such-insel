@@ -88,15 +88,20 @@ export function buildMagicForestWorld(): BuiltWorld {
   });
   b.addGround(terrain);
 
-  // Clear woodland brook meandering through the clearing and into the forest hills
+  // Clear woodland brook meandering through the clearing into a shimmering forest pond
   const brookMat = glassMat(0x288c94, 0.84, 0.08);
-  for (let i = -9; i <= 9; i++) {
+  for (let i = -9; i <= 7; i++) {
     const bx = Math.sin(i * 0.45) * 1.45;
     const bz = i * 1.18;
     const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.06, 18), brookMat);
     seg.position.set(bx, getGroundY(bx, bz) + 0.015, bz);
     b.addGround(seg);
   }
+  const fPondX = Math.sin(8 * 0.45) * 1.45;
+  const fPondZ = 8.4;
+  const fPond = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.08, 28), brookMat);
+  fPond.position.set(fPondX, getGroundY(fPondX, fPondZ) + 0.02, fPondZ);
+  b.addGround(fPond);
 
   // Timber arched footbridge
   const timber = pbrSurfaceMat('wood', { tint: 0x7c593c, normalScale: 1.4 });

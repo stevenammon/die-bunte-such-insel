@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { BuiltWorld, WorldId } from '../types/game';
+import { buildCoralReefWorld } from './coralReef';
+import { buildDinoJungleWorld } from './dinoJungle';
 import { buildIslandWorld } from './island';
 import { buildMagicForestWorld } from './magicForest';
 import { buildMedievalCastleWorld } from './medievalCastle';
@@ -7,6 +9,7 @@ import { buildPirateBayWorld } from './pirateBay';
 import { populateWorldDecoys } from './shared/decoys';
 import { buildSnowAlpsWorld } from './snowAlps';
 import { buildSpaceStationWorld } from './spaceStation';
+import { buildSunnyFarmWorld } from './sunnyFarm';
 
 const WORLD_BUILDERS: Record<WorldId, () => BuiltWorld> = {
   island: buildIslandWorld,
@@ -15,6 +18,9 @@ const WORLD_BUILDERS: Record<WorldId, () => BuiltWorld> = {
   space: buildSpaceStationWorld,
   alps: buildSnowAlpsWorld,
   castle: buildMedievalCastleWorld,
+  dino: buildDinoJungleWorld,
+  reef: buildCoralReefWorld,
+  farm: buildSunnyFarmWorld,
 };
 
 const ELEVATED_NOOK_KEYWORDS = [

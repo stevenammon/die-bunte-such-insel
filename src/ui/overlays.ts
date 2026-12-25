@@ -1,25 +1,46 @@
 import type { GameSnapshot } from '../game/state';
-import type { Difficulty, WorldConfig } from '../types/game';
+import type { AudioSettings, Difficulty, WorldConfig } from '../types/game';
 
 export interface OverlayActions {
   onStartGame: () => void;
   onSelectLevel: (idx: number, closeOverlay: boolean) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
   onCloseLevels: () => void;
+  onCloseAlbum: () => void;
+  onAlbumItemTap: (itemId: string, itemName: string) => void;
+  onCloseSettings: () => void;
+  onAudioSettingsChange: (patch: Partial<AudioSettings>) => void;
+  onResetAllProgress: () => void;
   onNextLevel: () => void;
   onOpenLevelsFromWin: () => void;
+  onOpenAlbumFromWin: () => void;
 }
 
 export class OverlaysController {
   private readonly startOverlay = document.getElementById('start-overlay');
   private readonly levelsOverlay = document.getElementById('levels-overlay');
+  private readonly albumOverlay = document.getElementById('album-overlay');
+  private readonly settingsOverlay = document.getElementById('settings-overlay');
   private readonly winOverlay = document.getElementById('win-overlay');
   private readonly startGrid = document.getElementById('start-level-grid');
   private readonly modalGrid = document.getElementById('modal-level-grid');
+  private readonly albumSummary = document.getElementById('album-summary');
+  private readonly albumList = document.getElementById('album-list');
   private readonly winText = document.getElementById('win-text');
+
+  private readonly volMusic = document.getElementById('vol-music') as HTMLInputElement | null;
+  private readonly volVoice = document.getElementById('vol-voice') as HTMLInputElement | null;
+  private readonly volSfx = document.getElementById('vol-sfx') as HTMLInputElement | null;
+  private readonly volMusicVal = document.getElementById('vol-music-val');
+  private readonly volVoiceVal = document.getElementById('vol-voice-val');
+  private readonly volSfxVal = document.getElementById('vol-sfx-val');
+  private readonly chkProfiSound = document.getElementById(
+    'chk-profi-sound',
+  ) as HTMLInputElement | null;
 
   private readonly levels: readonly WorldConfig[];
   private readonly actions: OverlayActions;
+  private lastAlbumDigest = '';
 
   constructor(levels: readonly WorldConfig[], actions: OverlayActions) {
     this.levels = levels;
@@ -46,10 +67,52 @@ export class OverlaysController {
       .getElementById('btn-close-levels')
       ?.addEventListener('click', () => this.actions.onCloseLevels());
 
+    // Album controls
+    document
+      .getElementById('btn-close-album')
+      ?.addEventListener('click', () => this.actions.onCloseAlbum());
+
+    // Settings controls
+    document
+      .getElementById('btn-close-settings')
+      ?.addEventListener('click', () => this.actions.onCloseSettings());
+
+    this.volMusic?.addEventListener('input', () => {
+      const val = Number(this.volMusic?.value ?? 85) / 100;
+      this.actions.onAudioSettingsChange({ musicVol: val });
+    });
+    this.volVoice?.addEventListener('input', () => {
+      const val = Number(this.volVoice?.value ?? 100) / 100;
+      this.actions.onAudioSettingsChange({ voiceVol: val });
+    });
+    this.volSfx?.addEventListener('input', () => {
+      const val = Number(this.volSfx?.value ?? 100) / 100;
+      this.actions.onAudioSettingsChange({ sfxVol: val });
+    });
+    this.chkProfiSound?.addEventListener('change', () => {
+      this.actions.onAudioSettingsChange({
+        profiSoundHints: Boolean(this.chkProfiSound?.checked),
+      });
+    });
+
+    document
+      .getElementById('btn-clear-progress')
+      ?.addEventListener('click', () => {
+        const ok =
+          typeof window === 'undefined' ||
+          window.confirm('Wirklich alle Sterne und das Schatz-Album zurücksetzen?');
+        if (ok) {
+          this.actions.onResetAllProgress();
+        }
+      });
+
     // Win overlay controls
     document
       .getElementById('btn-next-level')
       ?.addEventListener('click', () => this.actions.onNextLevel());
+    document
+      .getElementById('btn-win-album')
+      ?.addEventListener('click', () => this.actions.onOpenAlbumFromWin());
     document
       .getElementById('btn-win-levels')
       ?.addEventListener('click', () => this.actions.onOpenLevelsFromWin());
@@ -78,10 +141,85 @@ export class OverlaysController {
     });
   }
 
+  private renderAlbum(snapshot: GameSnapshot): void {
+    if (!this.albumList) return;
+    const totalItems = this.levels.reduce((sum, l) => sum + l.items.length, 0);
+    const foundItems = snapshot.discoveredItemIds.size;
+    const foundBonuses = snapshot.discoveredBonusWorlds.size;
+
+    if (this.albumSummary) {
+      this.albumSummary.textContent = `Gesammelt: ${foundItems} / ${totalItems} Schätze · 🥚 ${foundBonuses} / ${this.levels.length} Gold-Eier (Tippe auf deine Schätze!)`;
+    }
+
+    const digest = `${foundItems}:${foundBonuses}:${Array.from(snapshot.discoveredItemIds).join(',')}:${Array.from(snapshot.discoveredBonusWorlds).join(',')}`;
+    if (digest === this.lastAlbumDigest) return;
+    this.lastAlbumDigest = digest;
+
+    this.albumList.innerHTML = '';
+    for (const lvl of this.levels) {
+      const section = document.createElement('div');
+      section.className = 'album-world';
+
+      const worldFound = lvl.items.filter((i) => snapshot.discoveredItemIds.has(i.id)).length;
+      const hasBonus = snapshot.discoveredBonusWorlds.has(lvl.id);
+
+      const head = document.createElement('div');
+      head.className = 'album-world-head';
+      head.innerHTML = `
+        <span>${lvl.emoji} ${lvl.name} (${worldFound}/${lvl.items.length})</span>
+        ${hasBonus ? '<span class="album-bonus-tag">🥚 Gold-Ei!</span>' : ''}
+      `;
+      section.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'album-grid';
+
+      for (const item of lvl.items) {
+        const unlocked = snapshot.discoveredItemIds.has(item.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = unlocked ? 'album-item' : 'album-item locked';
+        btn.disabled = !unlocked;
+        btn.innerHTML = unlocked
+          ? `<span class="ai-emoji">${item.emoji}</span><span class="ai-name">${item.name}</span>`
+          : `<span class="ai-emoji">❓</span><span class="ai-name">Versteckt</span>`;
+        if (unlocked) {
+          btn.addEventListener('click', () => {
+            this.actions.onAlbumItemTap(item.id, item.name);
+          });
+        }
+        grid.appendChild(btn);
+      }
+
+      section.appendChild(grid);
+      this.albumList.appendChild(section);
+    }
+  }
+
   render(snapshot: GameSnapshot, currentLevel: WorldConfig): void {
     this.startOverlay?.classList.toggle('hidden', snapshot.gameStarted);
     this.levelsOverlay?.classList.toggle('hidden', !snapshot.levelsOpen);
+    this.albumOverlay?.classList.toggle('hidden', !snapshot.albumOpen);
+    this.settingsOverlay?.classList.toggle('hidden', !snapshot.settingsOpen);
     this.winOverlay?.classList.toggle('hidden', !snapshot.winOpen);
+
+    if (snapshot.albumOpen) {
+      this.renderAlbum(snapshot);
+    }
+
+    // Sync settings slider displays
+    const mPct = Math.round(snapshot.audioSettings.musicVol * 100);
+    const vPct = Math.round(snapshot.audioSettings.voiceVol * 100);
+    const sPct = Math.round(snapshot.audioSettings.sfxVol * 100);
+    if (this.volMusic) this.volMusic.value = String(mPct);
+    if (this.volVoice) this.volVoice.value = String(vPct);
+    if (this.volSfx) this.volSfx.value = String(sPct);
+    if (this.volMusicVal) this.volMusicVal.textContent = `${mPct}%`;
+    if (this.volVoiceVal) this.volVoiceVal.textContent = `${vPct}%`;
+    if (this.volSfxVal) this.volSfxVal.textContent = `${sPct}%`;
+    if (this.chkProfiSound) {
+      this.chkProfiSound.checked = snapshot.audioSettings.profiSoundHints;
+    }
 
     if (this.winText) {
       this.winText.textContent = `Du hast alle ${currentLevel.items.length} Schätze in „${currentLevel.name}“ gefunden!`;
@@ -105,9 +243,10 @@ export class OverlaysController {
             const hasNormal = lvl ? snapshot.completedNormalIds.has(lvl.id) : false;
             const hasKnifflig = lvl ? snapshot.completedKniffligIds.has(lvl.id) : false;
             const hasProfi = lvl ? snapshot.completedProfiIds.has(lvl.id) : false;
-            const stars = `${hasNormal ? '⭐' : ''}${hasKnifflig ? '🌟' : ''}${hasProfi ? '👑' : ''}`;
+            const hasBonus = lvl ? snapshot.discoveredBonusWorlds.has(lvl.id) : false;
+            const stars = `${hasNormal ? '⭐' : ''}${hasKnifflig ? '🌟' : ''}${hasProfi ? '👑' : ''}${hasBonus ? '🥚' : ''}`;
             countEl.textContent = stars
-              ? `${stars} Geschafft (${total})`
+              ? `${stars} (${total})`
               : `${total} Schätze`;
           }
         });

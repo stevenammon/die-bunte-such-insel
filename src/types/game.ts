@@ -6,7 +6,10 @@ export type WorldId =
   | 'forest'
   | 'space'
   | 'alps'
-  | 'castle';
+  | 'castle'
+  | 'dino'
+  | 'reef'
+  | 'farm';
 
 export type Difficulty = 'normal' | 'knifflig' | 'profi';
 
@@ -18,7 +21,25 @@ export type HideoutKind =
   | 'barrel'
   | 'pod'
   | 'snow_bush'
-  | 'haystack';
+  | 'haystack'
+  | 'clam';
+
+export interface AudioSettings {
+  musicVol: number;
+  voiceVol: number;
+  sfxVol: number;
+  profiSoundHints: boolean;
+}
+
+export interface BonusTarget {
+  worldId: WorldId;
+  root: THREE.Group;
+  hitSphere: THREE.Mesh;
+  found: boolean;
+  foundAnim: number;
+  baseY: number;
+  placedPos: THREE.Vector3;
+}
 
 export interface HiddenObjectSpec {
   id: string;

@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import type { ActiveTarget, Difficulty, InteractiveHideout } from '../types/game';
+import type {
+  ActiveTarget,
+  BonusTarget,
+  Difficulty,
+  InteractiveHideout,
+} from '../types/game';
 
 const SHARED_HIT_GEO = new THREE.SphereGeometry(1, 14, 10);
 const SHARED_HIT_MAT = new THREE.MeshBasicMaterial({
@@ -75,10 +80,12 @@ export interface TargetPickerOptions {
   camera: THREE.Camera;
   getTargets: () => readonly ActiveTarget[];
   getHideouts?: () => readonly InteractiveHideout[];
+  getBonusTarget?: () => BonusTarget | null;
   getWorldGroup: () => THREE.Object3D | null;
   isInputBlocked: () => boolean;
   onTargetPick: (target: ActiveTarget, clientX: number, clientY: number) => void;
   onHideoutPick?: (hideout: InteractiveHideout, clientX: number, clientY: number) => void;
+  onBonusPick?: (bonus: BonusTarget, clientX: number, clientY: number) => void;
   onPropPick?: (obstacleId: string, propRoot: THREE.Object3D, point: THREE.Vector3) => void;
   onEmptyDoubleTap?: () => void;
   onPointerMoveNdc?: (ndcX: number, ndcY: number) => void;
@@ -86,8 +93,8 @@ export interface TargetPickerOptions {
 
 /**
  * Reliable getBoundingClientRect()-based pointer picker with drag-vs-tap filtering,
- * interactive hideout opening, world-prop tapping, night-flashlight tracking,
- * and empty-space double-tap camera reset.
+ * interactive hideout opening, secret bonus egg discovery, world-prop tapping,
+ * night-flashlight tracking, and empty-space double-tap camera reset.
  */
 export class TargetPicker {
   private readonly raycaster = new THREE.Raycaster();
@@ -132,21 +139,28 @@ export class TargetPicker {
       return;
     }
 
-    // 2. Check visible unfound hidden objects
+    // 2. Check the secret Golden Surprise Egg bonus target
+    const bonus = this.pickBonusAtClientCoords(e.clientX, e.clientY);
+    if (bonus) {
+      this.opts.onBonusPick?.(bonus, e.clientX, e.clientY);
+      return;
+    }
+
+    // 3. Check visible unfound hidden objects
     const picked = this.pickAtClientCoords(e.clientX, e.clientY);
     if (picked) {
       this.opts.onTargetPick(picked, e.clientX, e.clientY);
       return;
     }
 
-    // 3. Check decorative world props & decoys
+    // 4. Check decorative world props & decoys
     const propHit = this.pickWorldPropAtClientCoords(e.clientX, e.clientY);
     if (propHit) {
       this.opts.onPropPick?.(propHit.id, propHit.root, propHit.point);
       return;
     }
 
-    // 4. Double-tap on empty ocean/sky resets the camera smoothly to overview
+    // 5. Double-tap on empty ocean/sky resets the camera smoothly to overview
     const now = performance.now();
     if (now - this.lastEmptyTapTime < 360) {
       this.lastEmptyTapTime = 0;
@@ -213,6 +227,25 @@ export class TargetPicker {
         if (match) return match;
         cur = cur.parent;
       }
+    }
+    return null;
+  }
+
+  private pickBonusAtClientCoords(
+    clientX: number,
+    clientY: number,
+  ): BonusTarget | null {
+    const bonus = this.opts.getBonusTarget?.();
+    if (!bonus || bonus.found || !this.setRayFromClient(clientX, clientY)) {
+      return null;
+    }
+    this.raycaster.layers.set(1);
+    if (this.raycaster.intersectObject(bonus.hitSphere, false).length > 0) {
+      return bonus;
+    }
+    this.raycaster.layers.set(0);
+    if (this.raycaster.intersectObject(bonus.root, true).length > 0) {
+      return bonus;
     }
     return null;
   }

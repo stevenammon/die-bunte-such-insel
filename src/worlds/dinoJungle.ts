@@ -1,0 +1,292 @@
+import * as THREE from 'three';
+import { createWispyCloudLayer } from '../graphics/atmosphere';
+import {
+  createChimneySmoke,
+  createInstancedBushes,
+  createInstancedFerns,
+  createInstancedGrass,
+  createInstancedPebbles,
+  createInstancedWildflowers,
+} from '../graphics/microDetails';
+import type { BuiltWorld } from '../types/game';
+import {
+  createStoneWallSegment,
+  createTreeStump,
+  createWoodenCrateStack,
+  createWoodshed,
+} from './shared/clutterProps';
+import {
+  createDistantTreeRing,
+  createPalmTree,
+  createRock,
+  createWideLandscapeTerrain,
+  WorldSceneBuilder,
+} from './shared/helpers';
+import { clearcoatMat, glassMat, glowMat, pbrSurfaceMat } from './shared/materials';
+
+export function buildDinoJungleWorld(): BuiltWorld {
+  const b = new WorldSceneBuilder();
+  const playAreaRadius = 7.6;
+
+  // Lush prehistoric jungle valley stretching to misty tropical hills
+  const { mesh: terrain, getGroundY } = createWideLandscapeTerrain({
+    mode: 'forest_valley',
+    playRadius: playAreaRadius,
+    surface: 'grass',
+    innerColor: 0x5c8c3e,
+    midColor: 0x3b682c,
+    outerColor: 0x244622,
+    hillAmp: 0.25,
+    seed: 9.2,
+    span: 124,
+    repeat: [26, 26],
+  });
+  b.addGround(terrain);
+
+  // Shimmering jungle lagoon pool
+  const poolX = 3.2;
+  const poolZ = 2.6;
+  const poolY = getGroundY(poolX, poolZ);
+  const pool = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.9, 1.9, 0.08, 30),
+    glassMat(0x22999e, 0.82, 0.06),
+  );
+  pool.position.set(poolX, poolY + 0.03, poolZ);
+  b.addGround(pool);
+
+  // Dramatic smoking prehistoric Volcano with glowing magma crater & side ruby ledge!
+  const volcano = new THREE.Group();
+  const basalt = pbrSurfaceMat('stone', { tint: 0x4b4644, normalScale: 1.7, repeat: [4, 4] });
+  const lavaMat = glowMat(0xff5a1f, 2.1);
+
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 2.8, 3.6, 18), basalt);
+  cone.position.y = 1.8;
+  volcano.add(cone);
+
+  const crater = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.65, 0.16, 16), lavaMat);
+  crater.position.y = 3.55;
+  volcano.add(crater);
+
+  // Lava rivulet trickling down the front slope
+  const lavaStream = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.14), lavaMat);
+  lavaStream.position.set(0.2, 2.4, 1.45);
+  lavaStream.rotation.x = -0.44;
+  volcano.add(lavaStream);
+
+  // Warm orange volcanic glow PointLight
+  const volcLight = new THREE.PointLight(0xff6b2b, 2.8, 9.0, 2);
+  volcLight.position.set(0, 4.1, 0);
+  volcano.add(volcLight);
+
+  const vx = -1.6;
+  const vz = -3.1;
+  const vy = getGroundY(vx, vz);
+  volcano.position.set(vx, vy - 0.15, vz);
+  b.addObstacle('dino-volcano', volcano, 0.25);
+
+  // Dedicated flat basalt pedestal beside the volcano for the Volcano Ruby
+  const ledge = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 1.15, 10), basalt);
+  const lx = 0.65;
+  const lz = -3.15;
+  const ly = getGroundY(lx, lz);
+  ledge.position.set(lx, ly + 0.56, lz);
+  const ledgeBox = b.addObstacle('volcano-ledge-rock', ledge);
+  b.addAnchor('volcano-ledge', lx, ledgeBox.max.y, lz);
+
+  // Explorer research camp shelter & supply crates
+  const camp = createWoodshed(0.95, false);
+  camp.position.set(3.2, getGroundY(3.2, -2.4) - 0.04, -2.4);
+  camp.rotation.y = -0.5;
+  b.addObstacle('dino-explorer-camp', camp);
+
+  const crates = createWoodenCrateStack(0.88);
+  crates.position.set(-4.0, getGroundY(-4.0, 1.4) - 0.04, 1.4);
+  crates.rotation.y = 0.4;
+  b.addObstacle('dino-crates', crates);
+
+  // Prehistoric stone arch & rib-like fossils
+  const arch = new THREE.Group();
+  const rockMat = pbrSurfaceMat('stone', { tint: 0x6f6c64, normalScale: 1.5 });
+  for (const sx of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 2.1, 10), rockMat);
+    p.position.set(sx * 1.1, 1.05, 0);
+    arch.add(p);
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.5, 0.72), rockMat);
+  top.position.y = 2.05;
+  arch.add(top);
+  arch.position.set(-3.2, getGroundY(-3.2, 3.6) - 0.08, 3.6);
+  arch.rotation.y = 0.55;
+  b.addObstacle('dino-stone-arch', arch);
+
+  // Ancient mossy stone wall & giant tree stumps
+  const wall = createStoneWallSegment(2.3, 0.88);
+  wall.position.set(0.4, getGroundY(0.4, 3.6) - 0.04, 3.6);
+  wall.rotation.y = -0.22;
+  b.addObstacle('dino-ruin-wall', wall);
+
+  for (const [i, [sx, sz, sc]] of (
+    [
+      [-1.1, 1.1, 1.05],
+      [2.1, -0.4, 0.92],
+      [4.9, 0.2, 0.98],
+    ] as [number, number, number][]
+  ).entries()) {
+    const stump = createTreeStump(sc);
+    stump.position.set(sx, getGroundY(sx, sz) - 0.04, sz);
+    b.addObstacle(`dino-stump-${i}`, stump);
+  }
+
+  // Towering curved jungle palms & volcanic boulders
+  for (const [i, [px, pz, s, ry]] of (
+    [
+      [-5.2, -1.6, 1.12, 0.4],
+      [5.1, -2.1, 1.08, 2.1],
+      [-4.6, 4.2, 0.95, 1.1],
+      [5.2, 3.4, 1.0, 3.4],
+      [1.2, -5.2, 1.05, 2.7],
+      [-2.2, 5.2, 0.92, 0.9],
+    ] as [number, number, number, number][]
+  ).entries()) {
+    const palm = createPalmTree(s);
+    palm.position.set(px, getGroundY(px, pz) - 0.08, pz);
+    palm.rotation.y = ry;
+    b.addObstacle(`dino-palm-${i}`, palm, 0.35);
+  }
+
+  for (const [i, [rx, rz, rs]] of (
+    [
+      [-5.4, 1.2, 1.05],
+      [1.8, -4.2, 0.95],
+      [-0.5, 5.3, 0.9],
+      [4.8, -4.1, 1.0],
+    ] as [number, number, number][]
+  ).entries()) {
+    const rock = createRock(rs, 0x5c5852);
+    rock.position.set(rx, getGroundY(rx, rz) - 0.08, rz);
+    b.addObstacle(`dino-boulder-${i}`, rock);
+  }
+
+  // Circling friendly Pterodactyl gliding high above the volcano!
+  const pteroPivot = new THREE.Group();
+  pteroPivot.position.set(0, 6.2, 0);
+  const ptero = new THREE.Group();
+  const pteroMat = clearcoatMat(0xd97706, 0.32, 0.08);
+  const pBody = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 8), pteroMat);
+  pBody.rotation.x = Math.PI / 2;
+  ptero.add(pBody);
+  const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.34), pteroMat);
+  wingL.position.set(-0.48, 0.04, 0);
+  const wingR = wingL.clone();
+  wingR.position.x = 0.48;
+  ptero.add(wingL, wingR);
+  ptero.position.set(6.4, 0, 0);
+  pteroPivot.add(ptero);
+  b.group.add(pteroPivot);
+
+  const smoke = createChimneySmoke(new THREE.Vector3(vx, vy + 3.6, vz));
+  b.group.add(smoke.group);
+
+  const clouds = createWispyCloudLayer(6, 19, 38);
+  b.group.add(clouds.group);
+
+  const grass = createInstancedGrass({
+    count: 640,
+    maxRadius: playAreaRadius * 1.25,
+    getGroundY,
+    obstacles: b.obstacles,
+    baseColor: 0x3b6e28,
+    tipTint: 0x7cb342,
+    scaleRange: [0.9, 1.6],
+    seed: 701,
+  });
+  b.group.add(grass.mesh);
+
+  b.group.add(
+    createInstancedFerns({
+      count: 140,
+      maxRadius: playAreaRadius * 1.28,
+      getGroundY,
+      obstacles: b.obstacles,
+      colorA: 0x265c28,
+      colorB: 0x4f943c,
+      seed: 702,
+    }),
+  );
+  b.group.add(
+    createInstancedBushes({
+      count: 34,
+      maxRadius: playAreaRadius * 1.2,
+      getGroundY,
+      obstacles: b.obstacles,
+      colorA: 0x2e642a,
+      colorB: 0x528836,
+      seed: 703,
+    }),
+  );
+  b.group.add(
+    createInstancedWildflowers({
+      count: 110,
+      maxRadius: playAreaRadius * 1.15,
+      getGroundY,
+      obstacles: b.obstacles,
+      palette: [0xf97316, 0xfacc15, 0xf43f5e, 0xe879f9],
+      seed: 704,
+    }),
+  );
+  b.group.add(
+    createInstancedPebbles({
+      count: 130,
+      minRadius: 0.8,
+      maxRadius: playAreaRadius * 1.2,
+      getGroundY,
+      obstacles: b.obstacles,
+      colorA: 0x524c48,
+      colorB: 0x867e76,
+      seed: 705,
+    }),
+  );
+
+  // Dense prehistoric jungle trees out to the horizon
+  b.group.add(
+    createDistantTreeRing({
+      count: 115,
+      minRadius: 12.2,
+      maxRadius: 44,
+      getGroundY,
+      style: 'oak',
+      foliageColorA: 0x224c24,
+      foliageColorB: 0x3d7232,
+      seed: 711,
+    }),
+  );
+  b.group.add(
+    createDistantTreeRing({
+      count: 65,
+      minRadius: 14.5,
+      maxRadius: 46,
+      getGroundY,
+      style: 'pine',
+      foliageColorA: 0x1e4428,
+      foliageColorB: 0x2f5e34,
+      seed: 712,
+    }),
+  );
+
+  return {
+    id: 'dino',
+    group: b.group,
+    obstacles: b.obstacles,
+    anchors: b.anchors,
+    playRadius: playAreaRadius - 0.55,
+    getGroundY,
+    update: (elapsed, dt) => {
+      clouds.update(dt);
+      smoke.update(elapsed);
+      grass.update(elapsed);
+      pteroPivot.rotation.y = elapsed * 0.42;
+      wingL.rotation.z = Math.sin(elapsed * 5.2) * 0.34;
+      wingR.rotation.z = -Math.sin(elapsed * 5.2) * 0.34;
+    },
+  };
+}

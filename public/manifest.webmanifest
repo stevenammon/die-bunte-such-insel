@@ -1,0 +1,20 @@
+{
+  "name": "Die bunte Such-Insel – 3D Wimmelspiel",
+  "short_name": "Such-Insel",
+  "description": "Entdecke 94 versteckte Schätze in 9 bunten 3D-Welten!",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0ea5e9",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

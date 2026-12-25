@@ -7,6 +7,8 @@ export interface HudActions {
   onHintClick: () => void;
   onOpenLevels: () => void;
   onResetLevel: () => void;
+  onOpenAlbum: () => void;
+  onOpenSettings: () => void;
   onCycleTimeOfDay: () => void;
   onCameraReset: () => void;
   onToggleMute: () => void;
@@ -30,6 +32,8 @@ export class HudController {
   private readonly btnHint = document.getElementById('btn-hint') as HTMLButtonElement | null;
   private readonly btnLevels = document.getElementById('btn-levels');
   private readonly btnReset = document.getElementById('btn-reset');
+  private readonly btnAlbum = document.getElementById('btn-album');
+  private readonly btnSettings = document.getElementById('btn-settings');
   private readonly btnTime = document.getElementById('btn-time');
   private readonly btnCamReset = document.getElementById('btn-cam-reset');
   private readonly btnSound = document.getElementById('btn-sound');
@@ -56,6 +60,8 @@ export class HudController {
     this.btnHint?.addEventListener('click', () => this.actions.onHintClick());
     this.btnLevels?.addEventListener('click', () => this.actions.onOpenLevels());
     this.btnReset?.addEventListener('click', () => this.actions.onResetLevel());
+    this.btnAlbum?.addEventListener('click', () => this.actions.onOpenAlbum());
+    this.btnSettings?.addEventListener('click', () => this.actions.onOpenSettings());
     this.btnTime?.addEventListener('click', () => this.actions.onCycleTimeOfDay());
     this.btnCamReset?.addEventListener('click', () => this.actions.onCameraReset());
     this.btnSound?.addEventListener('click', () => this.actions.onToggleMute());

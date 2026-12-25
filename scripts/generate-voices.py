@@ -123,11 +123,60 @@ CLIPS: dict[str, str] = {
     "item_torch": "Die Fackel!",
     "item_lute": "Die Laute!",
     "item_catapult": "Das Katapult!",
+
+    # Bonus secret egg
+    "bonus_found": "Wow! Du hast das geheime goldene Überraschungs-Ei gefunden!",
+
+    # 3 New World welcomes & wins
+    "world_dino": "Willkommen im Dino-Dschungel!",
+    "world_reef": "Willkommen im Korallenriff!",
+    "world_farm": "Willkommen auf dem bunten Bauernhof!",
+    "win_dino": "Hurra! Du hast alle Schätze im Dino-Dschungel gefunden!",
+    "win_reef": "Hurra! Du hast alle Schätze im Korallenriff gefunden!",
+    "win_farm": "Hurra! Du hast alle Schätze auf dem bunten Bauernhof gefunden!",
+
+    # Level 7: Dino-Dschungel (10)
+    "item_trex": "Der Baby T-Rex!",
+    "item_triceratops": "Der Triceratops!",
+    "item_dinoegg": "Das Dino-Ei!",
+    "item_amber": "Der Bernstein!",
+    "item_footprint": "Das Fossil!",
+    "item_volcanogem": "Der Vulkan-Rubin!",
+    "item_fernleaf": "Der Gold-Farn!",
+    "item_drum": "Die Dschungel-Trommel!",
+    "item_binoculars": "Das Fernglas!",
+    "item_compassrose": "Der Forscher-Hut!",
+
+    # Level 8: Korallenriff (10)
+    "item_clownfish": "Der Clownfisch!",
+    "item_seahorse": "Das Seepferdchen!",
+    "item_octopus": "Der Oktopus!",
+    "item_turtle": "Die Schildkröte!",
+    "item_pearl": "Die Perlen-Muschel!",
+    "item_submarine": "Das Mini-U-Boot!",
+    "item_divinghelmet": "Der Taucherhelm!",
+    "item_seacrown": "Die Meeres-Krone!",
+    "item_jellyfish": "Die Leucht-Qualle!",
+    "item_coralstar": "Der Korallen-Stern!",
+
+    # Level 9: Bunter Bauernhof (10)
+    "item_tractor": "Der grüne Traktor!",
+    "item_cow": "Die Kuh!",
+    "item_pig": "Das rosa Schweinchen!",
+    "item_sheep": "Das Schaf!",
+    "item_chicken": "Das Huhn!",
+    "item_pumpkin": "Der Kürbis!",
+    "item_sunflower": "Die Sonnenblume!",
+    "item_milkcan": "Die Milchkanne!",
+    "item_strawhat": "Der Strohhut!",
+    "item_wheelbarrow": "Die Schubkarre!",
 }
 
 
 async def generate_one(sem: asyncio.Semaphore, key: str, text: str) -> tuple[str, str]:
     out_file = OUT_DIR / f"{key}.mp3"
+    if out_file.exists() and out_file.stat().st_size > 1000:
+        return key, f"./voice/{key}.mp3"
     async with sem:
         for attempt in range(3):
             try:

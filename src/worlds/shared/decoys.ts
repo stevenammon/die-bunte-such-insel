@@ -363,6 +363,133 @@ function buildDecoyMesh(worldId: WorldId, variant: number): THREE.Group {
       }
       break;
     }
+
+    case 'dino': {
+      const kind = variant % 4;
+      if (kind === 0) {
+        // Vibrant tropical bloom tuft
+        const c = [0xf97316, 0xf43f5e, 0xe879f9, 0xfacc15][variant % 4];
+        const bloom = clearcoatMat(c, 0.3, 0.05);
+        for (let i = 0; i < 3; i++) {
+          const fl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), bloom);
+          fl.position.set((i - 1) * 0.085, 0.09 + (i % 2) * 0.04, (i % 2) * 0.06);
+          g.add(fl);
+        }
+      } else if (kind === 1) {
+        // Basalt lava pebble
+        const rock = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.14, 0),
+          pbrSurfaceMat('stone', { tint: 0x4b4644, roughness: 0.9 }),
+        );
+        rock.scale.set(1.2, 0.7, 1.0);
+        rock.position.y = 0.08;
+        g.add(rock);
+      } else if (kind === 2) {
+        // Rolled explorer map / canteen
+        const canteen = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.09, 0.22, 10),
+          clearcoatMat(variant % 2 === 0 ? 0x65a30d : 0xd97706, 0.3, 0.15),
+        );
+        canteen.position.y = 0.11;
+        g.add(canteen);
+      } else {
+        // Mini fern rosette
+        const leaf = pbrSurfaceMat('foliage', { tint: 0x2f7a32, roughness: 0.84 });
+        const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 1), leaf);
+        tuft.scale.set(1.25, 0.65, 1.1);
+        tuft.position.y = 0.09;
+        g.add(tuft);
+      }
+      break;
+    }
+
+    case 'reef': {
+      const kind = variant % 4;
+      if (kind === 0) {
+        // Mini colorful sea anemone
+        const col = [0xfb7185, 0x38bdf8, 0xc084fc, 0xfacc15][variant % 4];
+        const mat = clearcoatMat(col, 0.28, 0.08);
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2;
+          const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 0.18, 8), mat);
+          stalk.position.set(Math.cos(a) * 0.06, 0.09, Math.sin(a) * 0.06);
+          stalk.rotation.z = Math.cos(a) * 0.25;
+          g.add(stalk);
+        }
+      } else if (kind === 1) {
+        // Seaweed tuft
+        const kelp = pbrSurfaceMat('foliage', { tint: 0x0d9488, roughness: 0.82 });
+        for (let i = 0; i < 3; i++) {
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28 + i * 0.06, 0.02), kelp);
+          blade.position.set((i - 1) * 0.06, 0.14, 0);
+          blade.rotation.z = (i - 1) * 0.18;
+          g.add(blade);
+        }
+      } else if (kind === 2) {
+        // Smooth ocean pebble
+        const stone = new THREE.Mesh(
+          new THREE.SphereGeometry(0.13, 10, 8),
+          pbrSurfaceMat('stone', { tint: 0x6ea4b2, roughness: 0.72 }),
+        );
+        stone.scale.set(1.2, 0.6, 0.95);
+        stone.position.y = 0.07;
+        g.add(stone);
+      } else {
+        // Tinted glass float buoy
+        const glass = new THREE.Mesh(
+          new THREE.SphereGeometry(0.12, 12, 10),
+          glassMat(variant % 2 === 0 ? 0x2dd4bf : 0x60a5fa, 0.62, 0.08),
+        );
+        glass.position.y = 0.12;
+        g.add(glass);
+      }
+      break;
+    }
+
+    case 'farm': {
+      const kind = variant % 4;
+      if (kind === 0) {
+        // Terracotta flowerpot with bloom
+        const pot = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.08, 0.16, 10),
+          toyMat(0xc2410c, { roughness: 0.78 }),
+        );
+        pot.position.y = 0.08;
+        g.add(pot);
+        const top = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 8, 6),
+          clearcoatMat(variant % 2 === 0 ? 0xfacc15 : 0xf43f5e, 0.34, 0.04),
+        );
+        top.position.y = 0.19;
+        g.add(top);
+      } else if (kind === 1) {
+        // Small wooden crate / bucket
+        const bucket = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.13, 0.1, 0.21, 12),
+          pbrSurfaceMat('wood', { tint: 0x8b5a2b, roughness: 0.86 }),
+        );
+        bucket.position.y = 0.105;
+        g.add(bucket);
+      } else if (kind === 2) {
+        // Small straw bundle
+        const hay = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.11, 0.28, 10),
+          plushMat(0xdca840, 0xfef08a, 0.94),
+        );
+        hay.rotation.z = Math.PI / 2;
+        hay.position.y = 0.11;
+        g.add(hay);
+      } else {
+        // Pile of apples
+        const appleMat = clearcoatMat(variant % 2 === 0 ? 0xdc2626 : 0x65a30d, 0.22, 0.05);
+        for (let i = 0; i < 3; i++) {
+          const ap = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), appleMat);
+          ap.position.set((i - 1) * 0.085, 0.06, (i % 2) * 0.06);
+          g.add(ap);
+        }
+      }
+      break;
+    }
   }
 
   g.traverse((obj) => {

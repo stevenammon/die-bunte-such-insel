@@ -1,5 +1,5 @@
 import voiceManifestJson from '../../public/voice/manifest.json';
-import type { WorldId } from '../types/game';
+import type { AudioSettings, WorldId } from '../types/game';
 import { BackgroundMusicPlayer } from './music';
 
 type VoiceManifest = Record<string, string>;
@@ -67,6 +67,9 @@ export function selectBestGermanVoice(
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private musicVol = 0.85;
+  private voiceVol = 1.0;
+  private sfxVol = 1.0;
   private readonly music = new BackgroundMusicPlayer();
   private pendingWorldMusic: WorldId | null = null;
 
@@ -81,6 +84,16 @@ export class SoundManager {
   // Cached smart fallback voice for Web Speech API
   private cachedBestVoice: SpeechSynthesisVoice | null = null;
   private voicesListenerAttached = false;
+
+  applySettings(settings: AudioSettings): void {
+    this.musicVol = Math.max(0, Math.min(1, settings.musicVol));
+    this.voiceVol = Math.max(0, Math.min(1, settings.voiceVol));
+    this.sfxVol = Math.max(0, Math.min(1, settings.sfxVol));
+    this.music.setVolumeScale(this.musicVol);
+    if (this.voiceVol <= 0.01) {
+      this.cancelSpeech();
+    }
+  }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -105,6 +118,7 @@ export class SoundManager {
         if (AudioCtor) {
           this.ctx = new AudioCtor();
           this.music.attachContext(this.ctx);
+          this.music.setVolumeScale(this.musicVol);
           this.music.setMuted(this.muted);
           if (this.pendingWorldMusic) {
             this.music.playWorld(this.pendingWorldMusic);
@@ -138,6 +152,7 @@ export class SoundManager {
     const keys = [
       `world_${worldId}`,
       `win_${worldId}`,
+      'bonus_found',
       ...PRAISE_KEYS.slice(0, 3),
       ...SEEK_KEYS,
       'here_0',
@@ -155,6 +170,10 @@ export class SoundManager {
     const praiseKey = PRAISE_KEYS[this.praiseCursor % PRAISE_KEYS.length];
     this.praiseCursor += 1;
     void this.speakClips([praiseKey, `item_${itemId}`], `Super! ${itemName} gefunden!`);
+  }
+
+  speakItemNameOnly(itemId: string, itemName: string): void {
+    void this.speakClips([`item_${itemId}`], itemName);
   }
 
   speakSeekItem(itemId: string, itemName: string): void {
@@ -178,6 +197,13 @@ export class SoundManager {
     );
   }
 
+  speakBonusFound(): void {
+    void this.speakClips(
+      ['bonus_found'],
+      'Wow! Du hast das geheime goldene Überraschungs-Ei gefunden!',
+    );
+  }
+
   speakReshuffle(): void {
     void this.speakClips(['reshuffle'], 'Alle Schätze sind neu versteckt!');
   }
@@ -187,7 +213,7 @@ export class SoundManager {
    * (with HTMLAudioElement fallback), falling back to smart Web Speech API only if offline.
    */
   async speakClips(keys: readonly string[], fallbackText: string): Promise<void> {
-    if (this.muted) return;
+    if (this.muted || this.voiceVol <= 0.01) return;
     this.unlock();
 
     const gen = ++this.voiceSequenceGen;
@@ -199,7 +225,6 @@ export class SoundManager {
       .filter((u): u is string => Boolean(u));
 
     if (urls.length === keys.length) {
-      // 1. Primary path: Web Audio API decoded buffers (zero-gap sequencing)
       if (this.ctx && typeof fetch !== 'undefined') {
         try {
           const buffers = await Promise.all(urls.map((u) => this.loadVoiceBuffer(u)));
@@ -214,7 +239,6 @@ export class SoundManager {
         }
       }
 
-      // 2. Secondary path: HTMLAudioElement playback (works even when fetch is restricted)
       if (typeof Audio !== 'undefined' && gen === this.voiceSequenceGen && !this.muted) {
         const played = await this.playHtmlAudioSequence(urls, gen);
         if (played) return;
@@ -225,11 +249,8 @@ export class SoundManager {
     this.speakBrowserFallback(fallbackText);
   }
 
-  /**
-   * Direct speech helper (uses smart Web Speech API selection with natural pitch).
-   */
   speak(text: string): void {
-    if (this.muted) return;
+    if (this.muted || this.voiceVol <= 0.01) return;
     this.voiceSequenceGen += 1;
     this.stopActiveVoiceBuffers();
     this.speakBrowserFallback(text);
@@ -255,7 +276,7 @@ export class SoundManager {
           return;
         }
         const audio = new Audio(urls[idx]);
-        audio.volume = 0.95;
+        audio.volume = Math.max(0, Math.min(1, 0.95 * this.voiceVol));
         this.activeHtmlAudio = audio;
         this.music.duckTemporarily(1800);
 
@@ -288,7 +309,7 @@ export class SoundManager {
       src.buffer = buf;
 
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.95, cursor);
+      gain.gain.setValueAtTime(0.95 * this.voiceVol, cursor);
 
       src.connect(gain);
       gain.connect(ctx.destination);
@@ -371,7 +392,7 @@ export class SoundManager {
   }
 
   private speakBrowserFallback(text: string): void {
-    if (this.muted) return;
+    if (this.muted || this.voiceVol <= 0.01) return;
     try {
       if (
         typeof window === 'undefined' ||
@@ -386,10 +407,9 @@ export class SoundManager {
 
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'de-DE';
-      // Keep natural pitch (1.0) so voices never sound tinny or robotic
       utter.rate = 0.98;
       utter.pitch = 1.0;
-      utter.volume = 0.92;
+      utter.volume = Math.max(0, Math.min(1, 0.92 * this.voiceVol));
 
       const best =
         this.cachedBestVoice ?? selectBestGermanVoice(synth.getVoices());
@@ -422,7 +442,8 @@ export class SoundManager {
     vol = 0.16,
     endFreq?: number,
   ): void {
-    if (this.muted || !this.ctx) return;
+    if (this.muted || !this.ctx || this.sfxVol <= 0.01) return;
+    const scaledVol = Math.max(0.001, vol * this.sfxVol);
     try {
       const now = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
@@ -433,7 +454,7 @@ export class SoundManager {
         osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
       }
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(vol, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(scaledVol, now + 0.018);
       gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -466,8 +487,13 @@ export class SoundManager {
     this.unlock();
     if (this.muted) return;
 
-    if (itemId === 'car' || itemId === 'truck' || itemId === 'rover') {
-      // Friendly double toy-car honk
+    if (
+      itemId === 'car' ||
+      itemId === 'truck' ||
+      itemId === 'rover' ||
+      itemId === 'tractor'
+    ) {
+      // Friendly double toy-vehicle honk
       this.playTone(392, 'sawtooth', 0.11, 0, 0.09);
       this.playTone(493.88, 'sawtooth', 0.11, 0, 0.07);
       this.playTone(392, 'sawtooth', 0.14, 0.14, 0.09);
@@ -475,10 +501,45 @@ export class SoundManager {
       return;
     }
 
-    if (itemId === 'duck') {
-      // Playful double duck quack
+    if (itemId === 'duck' || itemId === 'chicken') {
+      // Playful double quack / cluck
       this.playTone(520, 'sawtooth', 0.1, 0, 0.08, 340);
       this.playTone(560, 'sawtooth', 0.11, 0.13, 0.08, 360);
+      return;
+    }
+
+    if (itemId === 'cow' || itemId === 'sheep') {
+      // Friendly gentle farm moo / baa
+      this.playTone(170, 'triangle', 0.32, 0, 0.14, 145);
+      this.playTone(220, 'sine', 0.24, 0.08, 0.1, 185);
+      return;
+    }
+
+    if (itemId === 'pig') {
+      // Cute double oink
+      this.playTone(290, 'sawtooth', 0.09, 0, 0.08, 410);
+      this.playTone(310, 'sawtooth', 0.1, 0.12, 0.08, 430);
+      return;
+    }
+
+    if (itemId === 'drum') {
+      // Bouncy jungle bongo double beat
+      this.playTone(190, 'triangle', 0.14, 0, 0.2, 110);
+      this.playTone(255, 'triangle', 0.16, 0.13, 0.18, 150);
+      return;
+    }
+
+    if (
+      itemId === 'clownfish' ||
+      itemId === 'seahorse' ||
+      itemId === 'octopus' ||
+      itemId === 'turtle' ||
+      itemId === 'jellyfish' ||
+      itemId === 'submarine'
+    ) {
+      // Playful underwater bubble bloop-bloop!
+      this.playTone(340, 'sine', 0.11, 0, 0.14, 680);
+      this.playTone(460, 'sine', 0.13, 0.11, 0.14, 920);
       return;
     }
 
@@ -496,7 +557,13 @@ export class SoundManager {
       return;
     }
 
-    if (itemId === 'dino' || itemId === 'dragon' || itemId === 'polarbear') {
+    if (
+      itemId === 'dino' ||
+      itemId === 'trex' ||
+      itemId === 'triceratops' ||
+      itemId === 'dragon' ||
+      itemId === 'polarbear'
+    ) {
       // Friendly playful rumble
       this.playTone(190, 'sawtooth', 0.22, 0, 0.1, 115);
       this.playTone(260, 'triangle', 0.16, 0.12, 0.12, 340);
@@ -514,9 +581,11 @@ export class SoundManager {
       itemId === 'chest' ||
       itemId === 'goldcoin' ||
       itemId === 'crown' ||
+      itemId === 'seacrown' ||
       itemId === 'goblet' ||
       itemId === 'bell' ||
-      itemId === 'key'
+      itemId === 'key' ||
+      itemId === 'pearl'
     ) {
       // Sparkling gold coin / bell jingle
       this.playTone(1318.5, 'sine', 0.22, 0, 0.16);
@@ -529,6 +598,8 @@ export class SoundManager {
       itemId === 'wand' ||
       itemId === 'potion' ||
       itemId === 'crystal' ||
+      itemId === 'volcanogem' ||
+      itemId === 'amber' ||
       itemId === 'spellbook' ||
       itemId === 'star' ||
       itemId === 'snowflake' ||

@@ -1,12 +1,28 @@
-import type { Difficulty, TimeOfDay, WorldConfig, WorldId } from '../types/game';
+import type {
+  AudioSettings,
+  Difficulty,
+  TimeOfDay,
+  WorldConfig,
+  WorldId,
+} from '../types/game';
 
 const STORAGE_KEY = 'bunte-such-insel-progress-v1';
 const PROFI_ACTIVE_SLOTS = 3;
+
+const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  musicVol: 0.85,
+  voiceVol: 1.0,
+  sfxVol: 1.0,
+  profiSoundHints: true,
+};
 
 interface StoredProgress {
   completedNormal: WorldId[];
   completedKnifflig: WorldId[];
   completedProfi?: WorldId[];
+  discoveredItems?: string[];
+  discoveredBonuses?: WorldId[];
+  audioSettings?: Partial<AudioSettings>;
 }
 
 export interface GameSnapshot {
@@ -21,12 +37,19 @@ export interface GameSnapshot {
   completedNormalIds: ReadonlySet<WorldId>;
   completedKniffligIds: ReadonlySet<WorldId>;
   completedProfiIds: ReadonlySet<WorldId>;
+  /** Permanently collected treasures across all 9 worlds (for the Treasure Album!) */
+  discoveredItemIds: ReadonlySet<string>;
+  /** Permanently discovered secret Golden Eggs per world */
+  discoveredBonusWorlds: ReadonlySet<WorldId>;
+  audioSettings: AudioSettings;
   hintedId: string | null;
   hintStage: number;
   hintCooldown: number;
   isMuted: boolean;
   gameStarted: boolean;
   levelsOpen: boolean;
+  albumOpen: boolean;
+  settingsOpen: boolean;
   winOpen: boolean;
 }
 
@@ -51,12 +74,17 @@ export class GameState {
   private completedNormalIds = new Set<WorldId>();
   private completedKniffligIds = new Set<WorldId>();
   private completedProfiIds = new Set<WorldId>();
+  private discoveredItemIds = new Set<string>();
+  private discoveredBonusWorlds = new Set<WorldId>();
+  private audioSettings: AudioSettings = { ...DEFAULT_AUDIO_SETTINGS };
   private hintedId: string | null = null;
   private hintStage = 0;
   private hintCooldown = 0;
   private isMuted = false;
   private gameStarted = false;
   private levelsOpen = false;
+  private albumOpen = false;
+  private settingsOpen = false;
   private winOpen = false;
   private readonly listeners = new Set<StateListener>();
   private readonly levels: readonly WorldConfig[];
@@ -73,19 +101,25 @@ export class GameState {
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<StoredProgress>;
       if (Array.isArray(parsed.completedNormal)) {
-        for (const id of parsed.completedNormal) {
-          this.completedNormalIds.add(id);
-        }
+        for (const id of parsed.completedNormal) this.completedNormalIds.add(id);
       }
       if (Array.isArray(parsed.completedKnifflig)) {
-        for (const id of parsed.completedKnifflig) {
-          this.completedKniffligIds.add(id);
-        }
+        for (const id of parsed.completedKnifflig) this.completedKniffligIds.add(id);
       }
       if (Array.isArray(parsed.completedProfi)) {
-        for (const id of parsed.completedProfi) {
-          this.completedProfiIds.add(id);
-        }
+        for (const id of parsed.completedProfi) this.completedProfiIds.add(id);
+      }
+      if (Array.isArray(parsed.discoveredItems)) {
+        for (const id of parsed.discoveredItems) this.discoveredItemIds.add(id);
+      }
+      if (Array.isArray(parsed.discoveredBonuses)) {
+        for (const id of parsed.discoveredBonuses) this.discoveredBonusWorlds.add(id);
+      }
+      if (parsed.audioSettings) {
+        this.audioSettings = {
+          ...DEFAULT_AUDIO_SETTINGS,
+          ...parsed.audioSettings,
+        };
       }
       this.syncCompletedIndices();
     } catch {
@@ -100,6 +134,9 @@ export class GameState {
         completedNormal: Array.from(this.completedNormalIds),
         completedKnifflig: Array.from(this.completedKniffligIds),
         completedProfi: Array.from(this.completedProfiIds),
+        discoveredItems: Array.from(this.discoveredItemIds),
+        discoveredBonuses: Array.from(this.discoveredBonusWorlds),
+        audioSettings: this.audioSettings,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -134,7 +171,6 @@ export class GameState {
     if (this.difficulty !== 'profi') {
       return unfound.map((i) => i.id);
     }
-    // Deterministic per-round quest ordering so Profi presents 3 fresh active silhouettes at a time
     const ordered = [...unfound].sort((a, b) => {
       const ha = deterministicOrderHash(`${level.id}:${a.id}:r${this.roundSeed}`);
       const hb = deterministicOrderHash(`${level.id}:${b.id}:r${this.roundSeed}`);
@@ -161,12 +197,17 @@ export class GameState {
       completedNormalIds: new Set(this.completedNormalIds),
       completedKniffligIds: new Set(this.completedKniffligIds),
       completedProfiIds: new Set(this.completedProfiIds),
+      discoveredItemIds: new Set(this.discoveredItemIds),
+      discoveredBonusWorlds: new Set(this.discoveredBonusWorlds),
+      audioSettings: { ...this.audioSettings },
       hintedId: this.hintedId,
       hintStage: this.hintStage,
       hintCooldown: this.hintCooldown,
       isMuted: this.isMuted,
       gameStarted: this.gameStarted,
       levelsOpen: this.levelsOpen,
+      albumOpen: this.albumOpen,
+      settingsOpen: this.settingsOpen,
       winOpen: this.winOpen,
     };
   }
@@ -195,10 +236,6 @@ export class GameState {
     this.emit();
   }
 
-  /**
-   * Resets the current level and advances `roundSeed` so every "Neu" tap
-   * generates brand-new, collision-free, 360-discoverable hiding spots!
-   */
   resetCurrentLevel(shuffle = true): void {
     if (shuffle) {
       this.roundSeed += 1;
@@ -247,6 +284,7 @@ export class GameState {
       return { newlyFound: false, wonLevel: false, notActiveQuest: true };
     }
     this.foundIds.add(itemId);
+    this.discoveredItemIds.add(itemId);
     if (this.hintedId === itemId) {
       this.hintedId = null;
       this.hintStage = 0;
@@ -263,11 +301,41 @@ export class GameState {
         this.completedNormalIds.add(level.id);
       }
       this.syncCompletedIndices();
-      this.savePersistedProgress();
       this.winOpen = true;
     }
+    this.savePersistedProgress();
     this.emit();
     return { newlyFound: true, wonLevel };
+  }
+
+  markBonusFound(worldId: WorldId): boolean {
+    const isNew = !this.discoveredBonusWorlds.has(worldId);
+    this.discoveredBonusWorlds.add(worldId);
+    this.savePersistedProgress();
+    this.emit();
+    return isNew;
+  }
+
+  updateAudioSettings(patch: Partial<AudioSettings>): AudioSettings {
+    this.audioSettings = {
+      ...this.audioSettings,
+      ...patch,
+    };
+    this.savePersistedProgress();
+    this.emit();
+    return { ...this.audioSettings };
+  }
+
+  resetAllProgress(): void {
+    this.completedNormalIds.clear();
+    this.completedKniffligIds.clear();
+    this.completedProfiIds.clear();
+    this.discoveredItemIds.clear();
+    this.discoveredBonusWorlds.clear();
+    this.foundIds.clear();
+    this.syncCompletedIndices();
+    this.savePersistedProgress();
+    this.emit();
   }
 
   setHint(itemId: string | null, stage = 1): void {
@@ -294,6 +362,8 @@ export class GameState {
   startGame(): void {
     this.gameStarted = true;
     this.levelsOpen = false;
+    this.albumOpen = false;
+    this.settingsOpen = false;
     this.winOpen = false;
     this.emit();
   }
@@ -301,6 +371,28 @@ export class GameState {
   setLevelsOpen(open: boolean): void {
     this.levelsOpen = open;
     if (open) {
+      this.winOpen = false;
+      this.albumOpen = false;
+      this.settingsOpen = false;
+    }
+    this.emit();
+  }
+
+  setAlbumOpen(open: boolean): void {
+    this.albumOpen = open;
+    if (open) {
+      this.levelsOpen = false;
+      this.settingsOpen = false;
+      this.winOpen = false;
+    }
+    this.emit();
+  }
+
+  setSettingsOpen(open: boolean): void {
+    this.settingsOpen = open;
+    if (open) {
+      this.levelsOpen = false;
+      this.albumOpen = false;
       this.winOpen = false;
     }
     this.emit();

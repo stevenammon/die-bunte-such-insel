@@ -138,6 +138,42 @@ export const WORLD_SKY_PRESETS: Record<WorldId, SkyPreset> = {
     fogDensity: 0.012,
     exposure: 0.95,
   },
+  dino: {
+    usePhysicalSky: true,
+    turbidity: 5.8,
+    rayleigh: 1.75,
+    mieCoefficient: 0.009,
+    mieDirectionalG: 0.87,
+    elevation: 28,
+    azimuth: 148,
+    fogColor: 0xcbe0be,
+    fogDensity: 0.013,
+    exposure: 0.95,
+  },
+  reef: {
+    usePhysicalSky: false,
+    turbidity: 0,
+    rayleigh: 0,
+    mieCoefficient: 0,
+    mieDirectionalG: 0,
+    elevation: 55,
+    azimuth: 140,
+    fogColor: 0x0c5b7a,
+    fogDensity: 0.022,
+    exposure: 1.02,
+  },
+  farm: {
+    usePhysicalSky: true,
+    turbidity: 3.4,
+    rayleigh: 1.65,
+    mieCoefficient: 0.005,
+    mieDirectionalG: 0.84,
+    elevation: 31,
+    azimuth: 138,
+    fogColor: 0xd9e6c8,
+    fogDensity: 0.011,
+    exposure: 0.96,
+  },
 };
 
 export function getSkyPresetForTime(
@@ -151,8 +187,52 @@ export function getSkyPresetForTime(
   hemiIntensity: number;
   pointLightMult: number;
   showNightStars: boolean;
+  customBgColor?: number;
 } {
   const base = WORLD_SKY_PRESETS[worldId];
+  if (worldId === 'reef') {
+    if (timeOfDay === 'sunset') {
+      return {
+        ...base,
+        fogColor: 0x164166,
+        fogDensity: 0.024,
+        sunColor: 0xffcfa3,
+        sunIntensityMult: 0.88,
+        hemiSky: 0x5ab2d8,
+        hemiGround: 0x1b3a52,
+        hemiIntensity: 0.85,
+        pointLightMult: 1.5,
+        showNightStars: false,
+        customBgColor: 0x103657,
+      };
+    }
+    if (timeOfDay === 'night') {
+      return {
+        ...base,
+        fogColor: 0x051b2e,
+        fogDensity: 0.026,
+        sunColor: 0x5eead4,
+        sunIntensityMult: 0.35,
+        hemiSky: 0x155e75,
+        hemiGround: 0x071a29,
+        hemiIntensity: 0.42,
+        pointLightMult: 2.3,
+        showNightStars: false,
+        customBgColor: 0x041626,
+      };
+    }
+    return {
+      ...base,
+      sunColor: 0xc2f5ff,
+      sunIntensityMult: 1.05,
+      hemiSky: 0x67d8f0,
+      hemiGround: 0x1e5c70,
+      hemiIntensity: 1.05,
+      pointLightMult: 1.1,
+      showNightStars: false,
+      customBgColor: 0x0c5b7a,
+    };
+  }
   if (!base.usePhysicalSky) {
     // Weltraum-Station stays deep space, shifting subtle key-light warmth
     if (timeOfDay === 'sunset') {

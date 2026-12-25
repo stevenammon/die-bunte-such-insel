@@ -13,6 +13,7 @@ import {
 } from '../graphics/atmosphere';
 import type {
   ActiveTarget,
+  BonusTarget,
   BuiltWorld,
   Difficulty,
   InteractiveHideout,
@@ -25,7 +26,11 @@ import {
   createInteractiveHideout,
   getHideoutCountForDifficulty,
 } from '../worlds/shared/hideouts';
-import { createObjectMesh, tryUpgradeWithGltf } from '../objects';
+import {
+  createGoldenBonusEgg,
+  createObjectMesh,
+  tryUpgradeWithGltf,
+} from '../objects';
 import { measureLocalBox, resolveSafePlacement } from './antiClipping';
 import { CameraRig } from './cameraRig';
 import {
@@ -40,6 +45,7 @@ export type HintFocusMode = 'radar' | 'beacon' | 'fly';
 export interface EngineCallbacks {
   isInputBlocked: () => boolean;
   onTargetFound: (target: ActiveTarget, clientX: number, clientY: number) => void;
+  onBonusFound?: (worldId: WorldConfig['id'], clientX: number, clientY: number) => void;
   onHideoutOpened?: (hideout: InteractiveHideout) => void;
   onPropTapped?: (obstacleId: string) => void;
   onCameraReset?: () => void;
@@ -80,6 +86,17 @@ const ANIMATED_ANIMAL_IDS = new Set([
   'reindeer',
   'dragon',
   'horse',
+  'trex',
+  'triceratops',
+  'clownfish',
+  'seahorse',
+  'octopus',
+  'turtle',
+  'jellyfish',
+  'cow',
+  'pig',
+  'sheep',
+  'chicken',
 ]);
 
 const SPINNING_TREASURE_IDS = new Set([
@@ -92,6 +109,10 @@ const SPINNING_TREASURE_IDS = new Set([
   'snowflake',
   'crown',
   'butterfly',
+  'volcanogem',
+  'amber',
+  'pearl',
+  'seacrown',
 ]);
 
 const SHARED_SPARK_GEO = new THREE.OctahedronGeometry(0.08, 0);
@@ -142,6 +163,9 @@ export class GameEngine {
   private fxGroup = new THREE.Group();
   private activeTargets: ActiveTarget[] = [];
   private activeHideouts: InteractiveHideout[] = [];
+  private bonusTarget: BonusTarget | null = null;
+  private rainbowGroup: THREE.Group | null = null;
+  private rainbowTimer = 0;
   private hintedId: string | null = null;
   private hintMode: HintFocusMode = 'fly';
   private lastRadarKey = '';
@@ -244,10 +268,21 @@ export class GameEngine {
       camera: this.cameraRig.camera,
       getTargets: () => this.activeTargets,
       getHideouts: () => this.activeHideouts,
+      getBonusTarget: () => this.bonusTarget,
       getWorldGroup: () => this.currentWorld?.group ?? null,
       isInputBlocked: callbacks.isInputBlocked,
       onHideoutPick: (hideout) => {
         this.openHideout(hideout);
+      },
+      onBonusPick: (bonus, cx, cy) => {
+        if (!bonus.found) {
+          bonus.found = true;
+          bonus.foundAnim = 0.001;
+          bonus.hitSphere.visible = false;
+          this.spawnDiscoverySparks(bonus.root.position, 0xfacc15, 24, false);
+          this.triggerRainbowCelebration();
+          callbacks.onBonusFound?.(bonus.worldId, cx, cy);
+        }
       },
       onTargetPick: (target, cx, cy) => {
         if (!target.found) {
@@ -380,9 +415,9 @@ export class GameEngine {
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = timeOfDay === 'sunset' ? 0.72 : 0.85;
     } else {
-      // Deep Space or Starry Night sky
+      // Deep Space, Underwater Reef, or Starry Night sky
       this.scene.background = new THREE.Color(
-        preset.showNightStars ? 0x070d1c : 0x050814,
+        preset.customBgColor ?? (preset.showNightStars ? 0x070d1c : 0x050814),
       );
       if (preset.showNightStars) {
         this.nightStars = createNightStarDome();
@@ -571,7 +606,100 @@ export class GameEngine {
     // Conceal 2 (Normal) / 3 (Knifflig) / 4 (Profi) grounded targets inside interactive hideouts!
     this.assignInteractiveHideouts(config.id, world, difficulty, roundSeed);
 
+    // Spawn 1 secret Golden Surprise Egg per world (triggers a 3D Rainbow when found!)
+    this.spawnSecretBonusEgg(config, world, difficulty, placedBoxes, roundSeed);
+
     this.cameraRig.setView(config.cameraPos, config.cameraTarget);
+  }
+
+  private spawnSecretBonusEgg(
+    config: WorldConfig,
+    world: BuiltWorld,
+    difficulty: Difficulty,
+    placedBoxes: THREE.Box3[],
+    roundSeed: number,
+  ): void {
+    this.bonusTarget = null;
+    if (this.rainbowGroup) {
+      this.scene.remove(this.rainbowGroup);
+      this.rainbowGroup = null;
+      this.rainbowTimer = 0;
+    }
+
+    const visual = createGoldenBonusEgg();
+    visual.scale.setScalar(0.82);
+    enableShadows(visual);
+    const localBox = measureLocalBox(visual);
+
+    const bonusSpec = {
+      id: `bonus-${config.id}`,
+      name: 'Goldenes Überraschungs-Ei',
+      emoji: '🥚',
+      worldId: config.id,
+      pos: [3.8, 0.5, -3.4] as [number, number, number],
+      kniffligPos: [-4.1, 0.5, -3.6] as [number, number, number],
+    };
+
+    const placement = resolveSafePlacement(
+      bonusSpec,
+      localBox,
+      world,
+      difficulty,
+      placedBoxes,
+      config.cameraPos,
+      roundSeed + 17,
+    );
+    placedBoxes.push(placement.worldBox);
+
+    const root = new THREE.Group();
+    root.name = `bonus-egg-${config.id}`;
+    root.position.copy(placement.position);
+    root.add(visual);
+
+    const hitSphere = createHitSphere(localBox, 'normal', 0.65);
+    hitSphere.name = `bonus-hit-${config.id}`;
+    root.add(hitSphere);
+    this.targetGroup.add(root);
+
+    this.bonusTarget = {
+      worldId: config.id,
+      root,
+      hitSphere,
+      found: false,
+      foundAnim: 0,
+      baseY: placement.position.y,
+      placedPos: placement.position.clone(),
+    };
+  }
+
+  private triggerRainbowCelebration(): void {
+    if (this.rainbowGroup) {
+      this.scene.remove(this.rainbowGroup);
+      this.rainbowGroup = null;
+    }
+    const group = new THREE.Group();
+    group.name = 'bonus-rainbow';
+    const colors = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x38bdf8, 0x6366f1, 0xc084fc];
+    colors.forEach((col, i) => {
+      const r = 10.6 - i * 0.32;
+      const mat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.16, 8, 48, Math.PI),
+        mat,
+      );
+      group.add(arc);
+    });
+    group.position.set(0, 0.4, -3.5);
+    group.scale.setScalar(0.05);
+    this.scene.add(group);
+    this.rainbowGroup = group;
+    this.rainbowTimer = 8.0;
   }
 
   private assignInteractiveHideouts(
@@ -779,6 +907,7 @@ export class GameEngine {
 
       this.updateHideouts(elapsed, dt);
       this.updateTargets(elapsed, dt);
+      this.updateBonusAndRainbow(elapsed, dt);
       this.updateWobbles(dt);
       this.updateSparks(dt);
       this.cameraRig.update(dt);
@@ -891,7 +1020,12 @@ export class GameEngine {
         h.root.rotation.z = 0;
         h.root.scale.set(1, 1, 1);
 
-        if (h.kind === 'crate' || h.kind === 'barrel' || h.kind === 'pod') {
+        if (
+          h.kind === 'crate' ||
+          h.kind === 'barrel' ||
+          h.kind === 'pod' ||
+          h.kind === 'clam'
+        ) {
           // Swing hinged lid wide open
           for (const lid of h.movingParts) {
             lid.rotation.x = -Math.PI * 0.78 * ease;
@@ -903,6 +1037,50 @@ export class GameEngine {
             tuft.scale.setScalar(1 - ease * 0.32);
           }
         }
+      }
+    }
+  }
+
+  private updateBonusAndRainbow(elapsed: number, dt: number): void {
+    if (this.bonusTarget) {
+      const b = this.bonusTarget;
+      if (b.found) {
+        if (b.foundAnim < 1) {
+          b.foundAnim = Math.min(1, b.foundAnim + dt * 2.0);
+          b.root.position.y = b.baseY + Math.sin(b.foundAnim * Math.PI) * 1.8;
+          b.root.rotation.y += dt * 9.0;
+          b.root.scale.setScalar(
+            b.foundAnim < 0.45
+              ? 1 + b.foundAnim * 0.8
+              : Math.max(0.001, (1 - b.foundAnim) * 2.2),
+          );
+        } else {
+          b.root.visible = false;
+        }
+      } else {
+        b.root.rotation.y = elapsed * 1.1;
+        b.root.position.y = b.baseY + Math.sin(elapsed * 2.8) * 0.08;
+      }
+    }
+
+    if (this.rainbowGroup && this.rainbowTimer > 0) {
+      this.rainbowTimer -= dt;
+      const age = 8.0 - this.rainbowTimer;
+      const grow = Math.min(1, age * 1.25);
+      const ease = 1 - Math.pow(1 - grow, 3);
+      this.rainbowGroup.scale.setScalar(0.08 + ease * 0.92);
+
+      const fade = this.rainbowTimer < 1.5 ? Math.max(0, this.rainbowTimer / 1.5) : 1;
+      this.rainbowGroup.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+          mat.opacity = 0.72 * fade;
+        }
+      });
+
+      if (this.rainbowTimer <= 0) {
+        this.scene.remove(this.rainbowGroup);
+        this.rainbowGroup = null;
       }
     }
   }

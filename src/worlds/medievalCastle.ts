@@ -383,6 +383,24 @@ export function buildMedievalCastleWorld(): BuiltWorld {
     }),
   );
 
+  // Friendly emerald sky-dragon circling gracefully high above the castle towers!
+  const dragonPivot = new THREE.Group();
+  dragonPivot.position.set(0, 6.8, -1.0);
+  const skyDragon = new THREE.Group();
+  const drMat = pbrSurfaceMat('foliage', { tint: 0x228b46, roughness: 0.48 });
+  const wingMat = pbrSurfaceMat('fabric', { tint: 0xd97706, roughness: 0.6 });
+  const drBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.55, 6, 12), drMat);
+  drBody.rotation.x = Math.PI / 2;
+  skyDragon.add(drBody);
+  const drWingL = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.04, 0.36), wingMat);
+  drWingL.position.set(-0.46, 0.05, 0);
+  const drWingR = drWingL.clone();
+  drWingR.position.x = 0.46;
+  skyDragon.add(drWingL, drWingR);
+  skyDragon.position.set(6.5, 0, 0);
+  dragonPivot.add(skyDragon);
+  b.group.add(dragonPivot);
+
   return {
     id: 'castle',
     group: b.group,
@@ -394,6 +412,9 @@ export function buildMedievalCastleWorld(): BuiltWorld {
       flags.forEach((f, idx) => {
         f.rotation.y = Math.sin(elapsed * 3.8 + idx) * 0.22;
       });
+      dragonPivot.rotation.y = elapsed * 0.38;
+      drWingL.rotation.z = Math.sin(elapsed * 5.0) * 0.36;
+      drWingR.rotation.z = -Math.sin(elapsed * 5.0) * 0.36;
       moat.update(dt);
       clouds.update(dt);
       grassTufts.update(elapsed);

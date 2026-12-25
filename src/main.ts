@@ -30,6 +30,18 @@ function bootstrap(): void {
   // 1. Initialize pure state, audio, confetti & UI FIRST (works 100% independently of WebGL!)
   const state = new GameState(LEVELS);
   const sound = new SoundManager();
+  sound.applySettings(state.getSnapshot().audioSettings);
+
+  // Register lightweight offline PWA Service Worker in production
+  if (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    window.location.protocol !== 'file:'
+  ) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 
   const confettiCanvas = document.getElementById(
     'confetti-canvas',
@@ -91,6 +103,10 @@ function bootstrap(): void {
     const sameTarget = snap.hintedId === chosen.id;
 
     if (snap.difficulty === 'profi') {
+      // Optional sound clue in Profi mode (plays item's signature sound!)
+      if (snap.audioSettings.profiSoundHints) {
+        sound.playItemSound(chosen.id);
+      }
       // Profi 3-stage hint: 1 = Hot/Cold Radar, 2 = Golden Sky-Beacon, 3 = Camera Fly
       if (!sameTarget || snap.hintStage === 0) {
         state.setHint(chosen.id, 1);
@@ -178,10 +194,12 @@ function bootstrap(): void {
       const item = state.getCurrentLevel().items.find((i) => i.id === itemId);
       if (!item) return;
 
-      // Always read the item name aloud for the 4-year-old!
       if (snap.hintCooldown <= 0) {
         triggerHint(itemId);
       } else {
+        if (snap.difficulty === 'profi' && snap.audioSettings.profiSoundHints) {
+          sound.playItemSound(item.id);
+        }
         sound.speakSeekItem(item.id, item.name);
         hud.showToast(`🔍 Gesucht: ${item.emoji} ${item.name}`);
       }
@@ -190,6 +208,14 @@ function bootstrap(): void {
     onOpenLevels: () => {
       sound.playClick();
       state.setLevelsOpen(true);
+    },
+    onOpenAlbum: () => {
+      sound.playClick();
+      state.setAlbumOpen(true);
+    },
+    onOpenSettings: () => {
+      sound.playClick();
+      state.setSettingsOpen(true);
     },
     onResetLevel: () => {
       sound.playClick();
@@ -254,6 +280,28 @@ function bootstrap(): void {
       sound.playClick();
       state.setLevelsOpen(false);
     },
+    onCloseAlbum: () => {
+      sound.playClick();
+      state.setAlbumOpen(false);
+    },
+    onAlbumItemTap: (itemId, itemName) => {
+      sound.playItemSound(itemId);
+      sound.speakItemNameOnly(itemId, itemName);
+    },
+    onCloseSettings: () => {
+      sound.playClick();
+      state.setSettingsOpen(false);
+    },
+    onAudioSettingsChange: (patch) => {
+      const updated = state.updateAudioSettings(patch);
+      sound.applySettings(updated);
+    },
+    onResetAllProgress: () => {
+      sound.playClick();
+      state.resetAllProgress();
+      syncEngineLevel();
+      hud.showToast('🗑️ Fortschritt & Album zurückgesetzt');
+    },
     onNextLevel: () => {
       sound.playClick();
       stopHintCooldown();
@@ -274,6 +322,10 @@ function bootstrap(): void {
       sound.playClick();
       state.setLevelsOpen(true);
     },
+    onOpenAlbumFromWin: () => {
+      sound.playClick();
+      state.setAlbumOpen(true);
+    },
   });
 
   state.subscribe((snap) => {
@@ -289,7 +341,13 @@ function bootstrap(): void {
       engine = new GameEngine(canvasContainer, {
         isInputBlocked: () => {
           const snap = state.getSnapshot();
-          return !snap.gameStarted || snap.levelsOpen || snap.winOpen;
+          return (
+            !snap.gameStarted ||
+            snap.levelsOpen ||
+            snap.albumOpen ||
+            snap.settingsOpen ||
+            snap.winOpen
+          );
         },
         onTargetFound: (target, clientX, clientY) => {
           const res = state.markFound(target.spec.id);
@@ -318,6 +376,14 @@ function bootstrap(): void {
           } else {
             sound.speakFoundItem(target.spec.id, target.spec.name);
           }
+        },
+        onBonusFound: (worldId, clientX, clientY) => {
+          state.markBonusFound(worldId);
+          sound.playFanfare();
+          sound.speakBonusFound();
+          confetti?.burst(55, clientX, clientY);
+          confetti?.celebration();
+          hud.showToast('🌈 WOW! Geheimes Goldenes Überraschungs-Ei entdeckt! 🥚✨');
         },
         onHideoutOpened: (hideout) => {
           sound.playHideoutOpen(hideout.kind);

@@ -598,3 +598,173 @@ canvas {
   font-weight: 600;
   color: #64748b;
 }
+
+.btn-album {
+  background: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
+  color: #422006;
+  text-shadow: none;
+  min-width: 50px;
+  padding: 11px 14px;
+}
+
+.btn-settings {
+  background: linear-gradient(180deg, #64748b 0%, #334155 100%);
+  min-width: 50px;
+  padding: 11px 14px;
+}
+
+.btn-danger-soft {
+  background: linear-gradient(180deg, #f87171 0%, #b91c1c 100%);
+  font-size: 0.92rem;
+  padding: 10px 18px;
+}
+
+.modal-card.modal-wide {
+  max-width: 760px;
+}
+
+/* Treasure Album */
+.album-list {
+  max-height: 54vh;
+  overflow-y: auto;
+  text-align: left;
+  padding-right: 4px;
+  margin: 10px 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.album-world {
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 12px 14px;
+}
+
+.album-world-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: #0f172a;
+}
+
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.album-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  border: 2px solid #86efac;
+  background: #f0fdf4;
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: inherit;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.album-item:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 6px 14px rgba(22, 163, 74, 0.22);
+}
+
+.album-item.locked {
+  border-color: #cbd5e1;
+  background: #e2e8f0;
+  opacity: 0.65;
+  cursor: default;
+}
+
+.album-item .ai-emoji {
+  font-size: 1.55rem;
+  line-height: 1.1;
+}
+
+.album-item .ai-name {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #0f172a;
+  text-align: center;
+}
+
+.album-bonus-tag {
+  font-size: 0.82rem;
+  background: #fef9c3;
+  color: #854d0e;
+  border: 2px solid #facc15;
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+/* Parent Settings Mixer */
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 12px 0 8px;
+  text-align: left;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 22px;
+  padding: 16px 18px;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: 165px 1fr 48px;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: #0f172a;
+}
+
+.settings-row input[type='range'] {
+  width: 100%;
+  accent-color: #0284c7;
+  cursor: pointer;
+}
+
+.settings-row .vol-val {
+  text-align: right;
+  font-size: 0.86rem;
+  color: #475569;
+}
+
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #0f172a;
+  cursor: pointer;
+  padding-top: 4px;
+}
+
+.settings-check input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: #7c3aed;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .settings-row {
+    grid-template-columns: 1fr 44px;
+  }
+  .settings-row input[type='range'] {
+    grid-column: 1 / -1;
+  }
+}

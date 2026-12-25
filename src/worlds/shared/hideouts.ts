@@ -54,6 +54,18 @@ export function chooseHideoutKind(
       return slotIndex % 2 === 0
         ? { kind: 'haystack', label: 'Heuhaufen' }
         : { kind: 'crate', label: 'Burg-Kiste' };
+    case 'dino':
+      return slotIndex % 2 === 0
+        ? { kind: 'bush', label: 'Urzeit-Busch' }
+        : { kind: 'crate', label: 'Forscher-Kiste' };
+    case 'reef':
+      return slotIndex % 2 === 0
+        ? { kind: 'clam', label: 'Riesen-Muschel' }
+        : { kind: 'crate', label: 'Schatz-Kiste' };
+    case 'farm':
+      return slotIndex % 2 === 0
+        ? { kind: 'haystack', label: 'Heuhaufen' }
+        : { kind: 'barrel', label: 'Hof-Fass' };
   }
 }
 
@@ -244,6 +256,40 @@ export function createInteractiveHideout(
 
     root.add(domePivot);
     movingParts.push(domePivot);
+  } else if (kind === 'clam') {
+    const shellMat = clearcoatMat(0xe879f9, 0.28, 0.14);
+    const innerMat = clearcoatMat(0xfef3c7, 0.22, 0.08);
+    const r = 0.44 * scaleFactor;
+
+    const lower = new THREE.Mesh(
+      new THREE.SphereGeometry(r, 18, 12, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48),
+      shellMat,
+    );
+    lower.scale.set(1.12, 0.58, 1.0);
+    lower.position.y = r * 0.52;
+    root.add(lower);
+
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, r * 0.54, -r * 0.92);
+    const upper = new THREE.Mesh(
+      new THREE.SphereGeometry(r, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      shellMat,
+    );
+    upper.scale.set(1.12, 0.62, 1.0);
+    upper.position.set(0, 0, r * 0.92);
+    lidPivot.add(upper);
+
+    const lip = new THREE.Mesh(
+      new THREE.TorusGeometry(r * 0.96, 0.03 * scaleFactor, 8, 22),
+      innerMat,
+    );
+    lip.rotation.x = Math.PI / 2;
+    lip.scale.set(1.12, 1.0, 1.0);
+    lip.position.set(0, 0.02, r * 0.92);
+    lidPivot.add(lip);
+
+    root.add(lidPivot);
+    movingParts.push(lidPivot);
   } else if (kind === 'haystack') {
     const strawA = plushMat(0xd4a448, 0xf6de97, 0.94);
     const strawB = plushMat(0xbe8f36, 0xecd285, 0.96);
