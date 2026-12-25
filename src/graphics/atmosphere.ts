@@ -11,6 +11,11 @@ const rgbeLoader = new RGBELoader();
 const EMBEDDED_HDRI_MANIFEST = hdriManifestData as Partial<Record<WorldId, string>>;
 const hdriTextureCache = new Map<string, Promise<THREE.DataTexture | null>>();
 
+export interface LoadedHdriEnv {
+  envRT: THREE.WebGLRenderTarget;
+  hdrTexture: THREE.DataTexture;
+}
+
 /**
  * 360-degree CC0 HDRI (.hdr) loader: maps `worldId -> "./hdri/file.hdr"` in
  * `public/hdri/manifest.json` (embedded at build time) and caches equirectangular
@@ -19,7 +24,7 @@ const hdriTextureCache = new Map<string, Promise<THREE.DataTexture | null>>();
 export async function tryLoadHdriEnvironment(
   worldId: WorldId,
   pmrem: THREE.PMREMGenerator,
-): Promise<THREE.WebGLRenderTarget | null> {
+): Promise<LoadedHdriEnv | null> {
   if (typeof window === 'undefined') return null;
   const url = EMBEDDED_HDRI_MANIFEST[worldId];
   if (!url) return null;
@@ -40,9 +45,12 @@ export async function tryLoadHdriEnvironment(
     hdriTextureCache.set(url, texPromise);
   }
 
-  const hdrTex = await texPromise;
-  if (!hdrTex) return null;
-  return pmrem.fromEquirectangular(hdrTex);
+  const hdrTexture = await texPromise;
+  if (!hdrTexture) return null;
+  return {
+    envRT: pmrem.fromEquirectangular(hdrTexture),
+    hdrTexture,
+  };
 }
 
 export interface SkyPreset {
@@ -61,39 +69,39 @@ export interface SkyPreset {
 export const WORLD_SKY_PRESETS: Record<WorldId, SkyPreset> = {
   island: {
     usePhysicalSky: true,
-    turbidity: 2.8,
-    rayleigh: 1.45,
-    mieCoefficient: 0.004,
+    turbidity: 2.1,
+    rayleigh: 1.35,
+    mieCoefficient: 0.0035,
     mieDirectionalG: 0.82,
-    elevation: 36,
+    elevation: 38,
     azimuth: 145,
-    fogColor: 0xcbe4f5,
-    fogDensity: 0.011,
-    exposure: 0.96,
+    fogColor: 0xbce3fa,
+    fogDensity: 0.0055,
+    exposure: 1.06,
   },
   pirate: {
     usePhysicalSky: true,
-    turbidity: 4.5,
-    rayleigh: 1.9,
-    mieCoefficient: 0.006,
-    mieDirectionalG: 0.86,
-    elevation: 22,
+    turbidity: 3.4,
+    rayleigh: 1.75,
+    mieCoefficient: 0.005,
+    mieDirectionalG: 0.85,
+    elevation: 24,
     azimuth: 135,
-    fogColor: 0xd6d8d4,
-    fogDensity: 0.012,
-    exposure: 0.94,
+    fogColor: 0xd4e2ec,
+    fogDensity: 0.006,
+    exposure: 1.04,
   },
   forest: {
     usePhysicalSky: true,
-    turbidity: 6.2,
-    rayleigh: 1.6,
-    mieCoefficient: 0.01,
-    mieDirectionalG: 0.88,
-    elevation: 26,
-    azimuth: 155,
-    fogColor: 0xc2d8c8,
-    fogDensity: 0.014,
-    exposure: 0.92,
+    turbidity: 3.8,
+    rayleigh: 1.4,
+    mieCoefficient: 0.0065,
+    mieDirectionalG: 0.86,
+    elevation: 28,
+    azimuth: 152,
+    fogColor: 0xc2e2cc,
+    fogDensity: 0.0068,
+    exposure: 1.08,
   },
   space: {
     usePhysicalSky: false,
@@ -103,45 +111,45 @@ export const WORLD_SKY_PRESETS: Record<WorldId, SkyPreset> = {
     mieDirectionalG: 0,
     elevation: 40,
     azimuth: 140,
-    fogColor: 0x070b18,
-    fogDensity: 0.008,
-    exposure: 1.05,
+    fogColor: 0x060b1a,
+    fogDensity: 0.0045,
+    exposure: 1.12,
   },
   alps: {
     usePhysicalSky: true,
-    turbidity: 1.6,
-    rayleigh: 1.15,
-    mieCoefficient: 0.003,
+    turbidity: 1.4,
+    rayleigh: 1.1,
+    mieCoefficient: 0.0028,
     mieDirectionalG: 0.78,
-    elevation: 32,
+    elevation: 34,
     azimuth: 140,
-    fogColor: 0xd7e7f5,
-    fogDensity: 0.011,
-    exposure: 0.9,
+    fogColor: 0xd2e9fb,
+    fogDensity: 0.0052,
+    exposure: 1.02,
   },
   castle: {
     usePhysicalSky: true,
-    turbidity: 5.5,
-    rayleigh: 2.3,
-    mieCoefficient: 0.007,
+    turbidity: 4.2,
+    rayleigh: 2.0,
+    mieCoefficient: 0.006,
     mieDirectionalG: 0.86,
-    elevation: 18,
+    elevation: 20,
     azimuth: 130,
-    fogColor: 0xd8cdb8,
-    fogDensity: 0.012,
-    exposure: 0.95,
+    fogColor: 0xded4bf,
+    fogDensity: 0.0062,
+    exposure: 1.06,
   },
   dino: {
     usePhysicalSky: true,
-    turbidity: 5.8,
-    rayleigh: 1.75,
-    mieCoefficient: 0.009,
-    mieDirectionalG: 0.87,
-    elevation: 28,
+    turbidity: 4.0,
+    rayleigh: 1.55,
+    mieCoefficient: 0.007,
+    mieDirectionalG: 0.86,
+    elevation: 30,
     azimuth: 148,
-    fogColor: 0xcbe0be,
-    fogDensity: 0.013,
-    exposure: 0.95,
+    fogColor: 0xc8e4be,
+    fogDensity: 0.0065,
+    exposure: 1.06,
   },
   reef: {
     usePhysicalSky: false,
@@ -151,21 +159,21 @@ export const WORLD_SKY_PRESETS: Record<WorldId, SkyPreset> = {
     mieDirectionalG: 0,
     elevation: 55,
     azimuth: 140,
-    fogColor: 0x0c5b7a,
-    fogDensity: 0.022,
-    exposure: 1.02,
+    fogColor: 0x0b6688,
+    fogDensity: 0.016,
+    exposure: 1.1,
   },
   farm: {
     usePhysicalSky: true,
-    turbidity: 3.4,
-    rayleigh: 1.65,
-    mieCoefficient: 0.005,
-    mieDirectionalG: 0.84,
-    elevation: 31,
+    turbidity: 2.5,
+    rayleigh: 1.45,
+    mieCoefficient: 0.0042,
+    mieDirectionalG: 0.83,
+    elevation: 33,
     azimuth: 138,
-    fogColor: 0xd9e6c8,
-    fogDensity: 0.011,
-    exposure: 0.96,
+    fogColor: 0xd6ecce,
+    fogDensity: 0.0056,
+    exposure: 1.06,
   },
 };
 
@@ -317,8 +325,8 @@ export function getSkyPresetForTime(
 
 export function createNightStarDome(): THREE.Points {
   const positions: number[] = [];
-  for (let i = 0; i < 280; i++) {
-    const phi = Math.acos(1 - (i + 0.5) / 280); // Upper hemisphere
+  for (let i = 0; i < 360; i++) {
+    const phi = Math.acos(1 - (i + 0.5) / 360); // Upper hemisphere
     const theta = Math.PI * (1 + Math.sqrt(5)) * i;
     const rad = 52 + (i % 6) * 3;
     positions.push(
@@ -333,12 +341,94 @@ export function createNightStarDome(): THREE.Points {
     geo,
     new THREE.PointsMaterial({
       color: 0xf8fbff,
-      size: 0.34,
+      size: 0.36,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
       fog: false,
     }),
   );
+}
+
+let cachedNebulaTex: THREE.CanvasTexture | null = null;
+
+function getDeepSpaceNebulaTexture(): THREE.CanvasTexture | null {
+  if (cachedNebulaTex) return cachedNebulaTex;
+  if (typeof document === 'undefined') return null;
+
+  const w = 1024;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Deep midnight-indigo cosmic gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#040714');
+  bg.addColorStop(0.45, '#09112b');
+  bg.addColorStop(0.75, '#070b1c');
+  bg.addColorStop(1, '#02040a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Diagonal glowing Milky Way & colorful emission nebula clouds
+  const nebulae: [number, number, number, string][] = [
+    [w * 0.22, h * 0.34, 210, 'rgba(56, 128, 228, 0.22)'],
+    [w * 0.42, h * 0.28, 240, 'rgba(139, 92, 246, 0.19)'],
+    [w * 0.62, h * 0.38, 220, 'rgba(45, 212, 191, 0.14)'],
+    [w * 0.78, h * 0.26, 200, 'rgba(236, 72, 153, 0.13)'],
+    [w * 0.5, h * 0.32, 310, 'rgba(191, 219, 254, 0.1)'],
+  ];
+  for (const [nx, ny, nr, col] of nebulae) {
+    const grad = ctx.createRadialGradient(nx, ny, 8, nx, ny, nr);
+    grad.addColorStop(0, col);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Crisp multi-colored starfield (blue giants, white dwarfs, warm gold stars)
+  let s = 424242;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  const starPalette = ['#ffffff', '#dbeafe', '#fef08a', '#bae6fd', '#fce7f3'];
+  for (let i = 0; i < 1400; i++) {
+    const sx = rand() * w;
+    const sy = rand() * h * 0.85;
+    const rad = rand() < 0.08 ? 1.5 + rand() * 1.4 : 0.45 + rand() * 0.9;
+    ctx.fillStyle = starPalette[Math.floor(rand() * starPalette.length)];
+    ctx.globalAlpha = 0.4 + rand() * 0.6;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedNebulaTex = tex;
+  return tex;
+}
+
+/**
+ * Rich photographic Milky Way & colorful emission-nebula sky dome for Deep Space & Night sky.
+ */
+export function createDeepSpaceNebulaDome(): THREE.Mesh {
+  const tex = getDeepSpaceNebulaTexture();
+  const mat = new THREE.MeshBasicMaterial({
+    color: tex ? 0xffffff : 0x070d1f,
+    map: tex ?? null,
+    side: THREE.BackSide,
+    fog: false,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 20), mat);
+  mesh.name = 'deep-space-nebula-dome';
+  return mesh;
 }
 
 export function createPhysicalSky(preset: SkyPreset): {
@@ -381,16 +471,16 @@ export function createPhotorealWater(
       textureHeight: 512,
       waterNormals: normalTex,
       sunDirection: sunDirection.clone().normalize(),
-      sunColor: 0xfff3d6,
+      sunColor: 0xfff8de,
       waterColor,
-      distortionScale: 1.65,
+      distortionScale: 1.85,
       fog: true,
     });
     water.rotation.x = -Math.PI / 2;
     water.position.y = y;
 
     const sizeUniform = water.material.uniforms['size'];
-    if (sizeUniform) sizeUniform.value = 3.2;
+    if (sizeUniform) sizeUniform.value = 2.65;
 
     return {
       mesh: water,

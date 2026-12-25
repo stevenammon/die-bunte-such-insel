@@ -504,24 +504,66 @@ export function createDistantTreeRing(opts: DistantTreeRingOptions): THREE.Group
 
   if (placements.length === 0) return group;
 
-  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.2, 1.35, 7);
+  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 1.35, 7);
   trunkGeo.translate(0, 0.67, 0);
   const trunkMat = pbrSurfaceMat('bark', { tint: 0x6b4c33, roughness: 0.94 });
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, placements.length);
 
+  // Organic displaced multi-tier distant canopy geometry (breaks up synthetic cone silhouettes!)
   const canopyGeo =
     style === 'oak'
-      ? new THREE.DodecahedronGeometry(1.15, 1)
-      : new THREE.ConeGeometry(1.08, 3.1, 8);
-  canopyGeo.translate(0, style === 'oak' ? 2.05 : 2.35, 0);
-  const canopyMat = pbrSurfaceMat('foliage', { tint: 0xffffff, roughness: 0.88 });
+      ? (() => {
+          const g = new THREE.IcosahedronGeometry(1.18, 2);
+          const pos = g.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            const y = pos.getY(i);
+            const z = pos.getZ(i);
+            const n = 1 + 0.18 * Math.sin(x * 3.5 + z * 2.8) + 0.12 * Math.cos(y * 4.2);
+            pos.setXYZ(i, x * n * 1.12, y * n * 0.88 + 2.1, z * n * 1.12);
+          }
+          g.computeVertexNormals();
+          return g;
+        })()
+      : (() => {
+          const g = new THREE.ConeGeometry(1.16, 3.35, 10, 5);
+          const pos = g.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            const y = pos.getY(i); // -1.675 .. +1.675
+            const z = pos.getZ(i);
+            const t = Math.max(0, Math.min(1, (y + 1.675) / 3.35));
+            const ang = Math.atan2(z, x);
+            // Tiered conifer bough notches along height + scalloped branch tips
+            const tierWave = 0.84 + 0.24 * Math.abs(Math.sin(t * Math.PI * 3.5));
+            const branchWobble = 1 + 0.14 * Math.sin(ang * 5 + t * 6.0);
+            pos.setXYZ(i, x * tierWave * branchWobble, y + 2.45, z * tierWave * branchWobble);
+          }
+          g.computeVertexNormals();
+          return g;
+        })();
+
+  const canopyMat = pbrSurfaceMat('foliage', {
+    tint: 0xffffff,
+    roughness: 0.86,
+    normalScale: 1.5,
+  });
   const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, placements.length);
 
   let snowCaps: THREE.InstancedMesh | null = null;
   if (style === 'snow_pine') {
-    const capGeo = new THREE.ConeGeometry(0.84, 1.55, 8);
-    capGeo.translate(0, 3.18, 0);
-    const capMat = pbrSurfaceMat('snow', { tint: 0xf0f6fc, roughness: 0.68 });
+    const capGeo = new THREE.ConeGeometry(0.92, 1.75, 10, 3);
+    const cp = capGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < cp.count; i++) {
+      const x = cp.getX(i);
+      const y = cp.getY(i);
+      const z = cp.getZ(i);
+      const ang = Math.atan2(z, x);
+      const w = 1 + 0.12 * Math.sin(ang * 5);
+      cp.setXYZ(i, x * w, y + 3.25, z * w);
+    }
+    capGeo.computeVertexNormals();
+    const capMat = pbrSurfaceMat('snow', { tint: 0xf4f9ff, roughness: 0.65 });
     snowCaps = new THREE.InstancedMesh(capGeo, capMat, placements.length);
   }
 

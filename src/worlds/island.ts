@@ -46,27 +46,27 @@ export function buildIslandWorld(): BuiltWorld {
   const { mesh: terrain, getGroundY } = createOrganicIslandTerrain({
     radius: islandRadius,
     surface: 'grass',
-    innerColor: 0x98b878,
-    shoreColor: 0xe6d4a8,
-    wetColor: 0x9b8969,
+    innerColor: 0x8cc268,
+    shoreColor: 0xf0ddb0,
+    wetColor: 0x9b8662,
     hillAmp: 0.22,
     seed: 1.2,
     repeat: [9, 9],
   });
   b.addGround(terrain);
 
-  // Photorealistic reflective turquoise coastal water
+  // Photorealistic reflective crystal-turquoise coastal water
   const preset = WORLD_SKY_PRESETS.island;
   const sunDir = new THREE.Vector3().setFromSphericalCoords(
     1,
     THREE.MathUtils.degToRad(90 - preset.elevation),
     THREE.MathUtils.degToRad(preset.azimuth),
   );
-  const water = createPhotorealWater(65, 0x0b6d8c, sunDir, -0.08);
+  const water = createPhotorealWater(65, 0x0a7ea4, sunDir, -0.08);
   b.addGround(water.mesh);
 
-  // Natural flat flagstone stepping path
-  const flagstoneMat = pbrSurfaceMat('cobble', { tint: 0xd6d3cc, normalScale: 1.1 });
+  // Natural flat flagstone stepping path + charming warm garden lanterns
+  const flagstoneMat = pbrSurfaceMat('cobble', { tint: 0xdad5cc, normalScale: 1.2 });
   const pathPoints: [number, number][] = [
     [0, 5.2],
     [0.2, 3.8],
@@ -82,6 +82,23 @@ export function buildIslandWorld(): BuiltWorld {
     );
     stone.position.set(px, getGroundY(px, pz) + 0.01, pz);
     b.addGround(stone);
+  }
+  const lampIron = metalMat(0x28303a, 0.38);
+  const lampFlame = glowMat(0xffe08a, 1.85);
+  for (const [lx, lz] of [
+    [-0.95, 3.2],
+    [0.95, 0.5],
+  ] as [number, number][]) {
+    const post = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.82, 8), lampIron);
+    pole.position.y = 0.41;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), lampFlame);
+    bulb.position.y = 0.88;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.1, 8), lampIron);
+    cap.position.y = 0.98;
+    post.add(pole, bulb, cap);
+    post.position.set(lx, getGroundY(lx, lz) - 0.02, lz);
+    b.addDecorOnly(post);
   }
 
   // Natural stone-ringed lagoon pond seated cleanly above local slope

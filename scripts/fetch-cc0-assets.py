@@ -33,13 +33,19 @@ HDRI_MAP = {
 
 MODEL_MAP = {
     "duck": {"asset": "rubber_duck_toy", "rotY": 0.4},
+    "ball": {"asset": "football", "rotY": 0.0},
+    "flower": {"asset": "dandelion_01", "rotY": 0.0},
     "chest": {"asset": "treasure_chest", "rotY": 0.0},
     "compass": {"asset": "seadogs_compass", "rotY": 0.25},
     "shell": {"asset": "lambis_shell", "rotY": 0.3},
     "lantern": {"asset": "Lantern_01", "rotY": 0.0},
+    "spellbook": {"asset": "decorative_book_set_01", "rotY": 0.35},
+    "binoculars": {"asset": "binoculars", "rotY": 0.2},
     "sword": {"asset": "antique_estoc", "rotY": 0.2},
     "goblet": {"asset": "brass_goblets", "rotY": 0.0},
+    "horse": {"asset": "horse_statue_01", "rotY": 0.3},
     "strawhat": {"asset": "fishermans_hat", "rotY": 0.15},
+    "milkcan": {"asset": "metal_jug", "rotY": 0.1},
 }
 
 

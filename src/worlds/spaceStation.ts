@@ -16,7 +16,6 @@ import {
   glassMat,
   glowMat,
   metalMat,
-  pbrSurfaceMat,
 } from './shared/materials';
 
 export function buildSpaceStationWorld(): BuiltWorld {
@@ -256,49 +255,153 @@ export function buildSpaceStationWorld(): BuiltWorld {
   blastWall.rotation.y = 0.15;
   b.addObstacle('space-blast-wall', blastWall);
 
-  // Distant Photorealistic Ringed Gas Giant
+  // Distant Photorealistic Banded Gas Giant (Saturn with translucent Cassini-division ice rings!)
   const planet = new THREE.Group();
+  const saturnTex = (() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, '#7c6a56');
+    g.addColorStop(0.16, '#c9ab82');
+    g.addColorStop(0.32, '#e8cfa6');
+    g.addColorStop(0.46, '#b88f64');
+    g.addColorStop(0.58, '#eddcb8');
+    g.addColorStop(0.74, '#c49d72');
+    g.addColorStop(0.88, '#9c7e5e');
+    g.addColorStop(1.0, '#6b5b49');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 256);
+    for (let y = 0; y < 256; y += 3) {
+      ctx.fillStyle = y % 6 === 0 ? 'rgba(255,248,225,0.12)' : 'rgba(92,62,38,0.1)';
+      ctx.fillRect(0, y, 512, 2);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+
   const sphere = new THREE.Mesh(
-    new THREE.SphereGeometry(3.4, 32, 24),
-    pbrSurfaceMat('sand', { tint: 0xd9a88a, normalScale: 0.4, roughness: 0.82 }),
+    new THREE.SphereGeometry(3.6, 36, 26),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: saturnTex ?? null,
+      roughness: 0.72,
+      metalness: 0.04,
+      emissive: 0x3b2a18,
+      emissiveIntensity: 0.25,
+    }),
   );
   planet.add(sphere);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(4.2, 6.4, 48),
+
+  // Inner bright B-ring + Cassini gap + outer translucent A-ring
+  const ringInner = new THREE.Mesh(
+    new THREE.RingGeometry(4.4, 5.55, 64),
     new THREE.MeshStandardMaterial({
-      color: 0xd8c3a5,
+      color: 0xebd8b8,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.65,
-      roughness: 0.75,
+      opacity: 0.76,
+      roughness: 0.65,
+      emissive: 0x453520,
+      emissiveIntensity: 0.22,
     }),
   );
-  ring.rotation.x = Math.PI * 0.38;
-  ring.rotation.y = 0.3;
-  planet.add(ring);
-  planet.position.set(-24, 15.5, -34);
+  ringInner.rotation.x = Math.PI * 0.38;
+  ringInner.rotation.y = 0.3;
+  const ringOuter = new THREE.Mesh(
+    new THREE.RingGeometry(5.78, 6.85, 64),
+    new THREE.MeshStandardMaterial({
+      color: 0xcab696,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.52,
+      roughness: 0.7,
+    }),
+  );
+  ringOuter.rotation.x = Math.PI * 0.38;
+  ringOuter.rotation.y = 0.3;
+  planet.add(ringInner, ringOuter);
+  planet.position.set(-23, 15.5, -34);
   b.group.add(planet);
 
-  // Dramatic Apollo-style Glowing Blue-and-White Earthrise hanging over the lunar crater horizon!
+  // Dramatic Apollo-style Glowing Blue-and-Green Earthrise with painted continents, clouds & cyan atmosphere!
   const earth = new THREE.Group();
+  const earthTex = (() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const ocean = ctx.createLinearGradient(0, 0, 0, 256);
+    ocean.addColorStop(0, '#dbeafe');
+    ocean.addColorStop(0.12, '#0c4a8a');
+    ocean.addColorStop(0.5, '#0369a1');
+    ocean.addColorStop(0.88, '#0c4a8a');
+    ocean.addColorStop(1, '#e0f2fe');
+    ctx.fillStyle = ocean;
+    ctx.fillRect(0, 0, 512, 256);
+    // Stylized photographic continents (emerald, savanna ochre, Sahara gold)
+    const blobs: [number, number, number, number, string][] = [
+      [130, 105, 58, 36, '#3f8a48'],
+      [155, 145, 42, 34, '#c29b56'],
+      [280, 92, 74, 38, '#4a8f4c'],
+      [310, 128, 52, 42, '#5a944a'],
+      [365, 165, 38, 22, '#b88c4a'],
+      [88, 168, 34, 24, '#3e7c44'],
+    ];
+    for (const [cx, cy, rx, ry, col] of blobs) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Swirling bright white cloud ribbons
+    ctx.fillStyle = 'rgba(255,255,255,0.48)';
+    for (let i = 0; i < 18; i++) {
+      ctx.beginPath();
+      ctx.ellipse(
+        (i * 73) % 512,
+        36 + ((i * 47) % 184),
+        34 + (i % 4) * 16,
+        7 + (i % 3) * 4,
+        (i % 2 === 0 ? 1 : -1) * 0.18,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+
   const earthSphere = new THREE.Mesh(
-    new THREE.SphereGeometry(4.2, 36, 26),
-    pbrSurfaceMat('foliage', { tint: 0x2f7fd4, normalScale: 0.35, roughness: 0.58 }),
-  );
-  earth.add(earthSphere);
-  const earthClouds = new THREE.Mesh(
-    new THREE.SphereGeometry(4.28, 30, 22),
+    new THREE.SphereGeometry(4.4, 40, 28),
     new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      transparent: true,
-      opacity: 0.28,
-      roughness: 0.9,
+      color: 0xffffff,
+      map: earthTex ?? null,
+      roughness: 0.45,
+      metalness: 0.08,
+      emissive: 0x0a2e52,
+      emissiveIntensity: 0.36,
     }),
   );
-  earth.add(earthClouds);
+  earth.add(earthSphere);
   const earthHalo = new THREE.Mesh(
-    new THREE.SphereGeometry(4.52, 28, 20),
-    glassMat(0x7dd3fc, 0.26, 0.08),
+    new THREE.SphereGeometry(4.74, 32, 22),
+    new THREE.MeshBasicMaterial({
+      color: 0x60c8ff,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
   );
   earth.add(earthHalo);
   earth.position.set(22, 16.5, -34);

@@ -12,7 +12,9 @@ import {
   createShoreReedCluster,
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
+import { enhanceWeatheringMaterial } from '../graphics/realisticShaders';
 import {
+  createBeveledBoxGeo,
   createHaystack,
   createMarketStall,
   createMedievalCart,
@@ -89,12 +91,17 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   drawbridge.position.set(0, 0.42, 9.15);
   b.addDecorOnly(drawbridge);
 
-  // Authentic Ashlar Stone Medieval Castle Keep with portcullis, arrow slits & flaming sconces
+  // Authentic Ashlar Stone Medieval Castle Keep with weathered moss, beveled walls & portcullis
   const castle = new THREE.Group();
-  const stoneMat = pbrSurfaceMat('stone', { tint: 0xd4cfc4, normalScale: 1.6, repeat: [4, 3] });
-  const darkStone = pbrSurfaceMat('stone', { tint: 0xa6a298, normalScale: 1.6, repeat: [2, 2] });
+  const stoneMat = pbrSurfaceMat('stone', {
+    tint: 0xd8d2c6,
+    normalScale: 1.7,
+    repeat: [4, 3],
+  }).clone();
+  enhanceWeatheringMaterial(stoneMat, { mode: 'moss', strength: 0.34, color: 0x4b6a3a });
+  const darkStone = pbrSurfaceMat('stone', { tint: 0xa6a298, normalScale: 1.65, repeat: [2, 2] });
 
-  const mainKeep = new THREE.Mesh(new THREE.BoxGeometry(3.45, 2.75, 2.45), stoneMat);
+  const mainKeep = new THREE.Mesh(createBeveledBoxGeo(3.45, 2.75, 2.45, 0.06), stoneMat);
   mainKeep.position.y = 1.37;
   castle.add(mainKeep);
 

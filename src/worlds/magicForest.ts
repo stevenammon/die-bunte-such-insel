@@ -24,7 +24,9 @@ import {
   createWideLandscapeTerrain,
   WorldSceneBuilder,
 } from './shared/helpers';
+import { getFoliageCardMaterial } from '../graphics/realisticShaders';
 import {
+  clearcoatMat,
   glassMat,
   glowMat,
   pbrSurfaceMat,
@@ -33,40 +35,142 @@ import {
 
 function createRealisticMushroom(scale = 1, capColor = 0xb83228): THREE.Group {
   const g = new THREE.Group();
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.36, 1.38, 18),
-    plushMat(0xe8dec6, 0xfff8e7, 0.86),
-  );
-  stem.position.y = 0.68;
-  g.add(stem);
+  const stemMat = plushMat(0xefe5ce, 0xfff8e7, 0.84);
+  const gillMat = pbrSurfaceMat('fabric', { tint: 0xd8cab0, normalScale: 1.35 });
 
-  // Underside gills
-  const gills = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.86, 0.25, 0.14, 24),
-    pbrSurfaceMat('fabric', { tint: 0xd8ccb0, normalScale: 1.2 }),
+  // Gracefully curved, bulbous-base organic mushroom stem via LatheGeometry
+  const stemPts = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(0.4, 0.04),
+    new THREE.Vector2(0.34, 0.24),
+    new THREE.Vector2(0.24, 0.68),
+    new THREE.Vector2(0.22, 1.02),
+    new THREE.Vector2(0.29, 1.24),
+  ];
+  const stemGeo = new THREE.LatheGeometry(stemPts, 20);
+  // Add gentle organic S-lean to stem
+  const sp = stemGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sp.count; i++) {
+    const y = sp.getY(i);
+    sp.setX(i, sp.getX(i) + Math.sin(y * 2.2) * 0.08);
+  }
+  stemGeo.computeVertexNormals();
+  g.add(new THREE.Mesh(stemGeo, stemMat));
+
+  // Delicate skirt ring (annulus) around upper stem
+  const skirt = new THREE.Mesh(
+    new THREE.ConeGeometry(0.32, 0.16, 18, 1, true),
+    stemMat,
   );
-  gills.position.y = 1.22;
+  skirt.position.set(0.04, 0.96, 0);
+  g.add(skirt);
+
+  // Pleated gills underneath the cap
+  const gills = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.92, 0.24, 0.16, 28),
+    gillMat,
+  );
+  gills.position.set(0.04, 1.2, 0);
   g.add(gills);
 
-  const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.95, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    plushMat(capColor, 0xffe0d6, 0.74),
-  );
-  cap.position.y = 1.18;
+  // Organic wavy mushroom cap dome
+  const capGeo = new THREE.SphereGeometry(0.98, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const cp = capGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < cp.count; i++) {
+    const x = cp.getX(i);
+    const y = cp.getY(i);
+    const z = cp.getZ(i);
+    const ang = Math.atan2(z, x);
+    const rimWave = Math.max(0, 1 - y / 0.55) * (0.06 * Math.sin(ang * 5) + 0.035 * Math.cos(ang * 8));
+    cp.setXYZ(i, x * (1 + rimWave * 0.6), y + rimWave, z * (1 + rimWave * 0.6));
+  }
+  capGeo.computeVertexNormals();
+
+  const cap = new THREE.Mesh(capGeo, clearcoatMat(capColor, 0.42, 0.04));
+  cap.position.set(0.04, 1.18, 0);
   g.add(cap);
 
-  // Subtle natural cream velum spots
-  const dotMat = plushMat(0xf4eee0, 0xffffff, 0.9);
-  for (let i = 0; i < 7; i++) {
-    const a = (i * Math.PI * 2) / 7;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), dotMat);
-    dot.scale.set(1.1, 0.45, 1.1);
-    dot.position.set(Math.cos(a) * 0.64, 1.66, Math.sin(a) * 0.64);
-    dot.lookAt(0, 1.18, 0);
+  // Varied organic cream velum spots across cap
+  const dotMat = plushMat(0xf8f2e4, 0xffffff, 0.88);
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.39996; // Golden angle distribution
+    const elev = 0.26 + (i / 11) * 0.58;
+    const rad = Math.cos(elev) * 0.96;
+    const dy = Math.sin(elev) * 0.94;
+    const dotR = 0.065 + (i % 3) * 0.028;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(dotR, 10, 8), dotMat);
+    dot.scale.set(1.15, 0.42, 1.15);
+    dot.position.set(0.04 + Math.cos(a) * rad, 1.18 + dy, Math.sin(a) * rad);
+    dot.lookAt(0.04, 1.18, 0);
     g.add(dot);
   }
   g.scale.setScalar(scale);
   return g;
+}
+
+/**
+ * Builds a smooth continuous meandering woodland brook mesh conforming cleanly to terrain height.
+ */
+function createContinuousBrook(
+  getGroundY: (x: number, z: number) => number,
+): THREE.Mesh {
+  const segs = 48;
+  const halfWidthBase = 0.66;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const z = THREE.MathUtils.lerp(-9.6, 8.6, t);
+    const cx = Math.sin(z * 0.38) * 1.48;
+    const dx = Math.cos(z * 0.38) * 1.48 * 0.38;
+    const len = Math.hypot(dx, 1);
+    const nx = 1 / len;
+    const nz = -dx / len;
+    // Gently widen into the forest pool at the front end (+Z)
+    const hw = halfWidthBase * (0.85 + 0.22 * Math.sin(t * Math.PI * 3) + Math.pow(t, 4) * 1.65);
+
+    const lx = cx - nx * hw;
+    const lz = z - nz * hw;
+    const rx = cx + nx * hw;
+    const rz = z + nz * hw;
+    const ly = getGroundY(lx, lz) + 0.045;
+    const ry = getGroundY(rx, rz) + 0.045;
+    const cy = Math.max(getGroundY(cx, z) + 0.055, (ly + ry) * 0.5);
+
+    positions.push(lx, cy, lz, rx, cy, rz);
+    uvs.push(0, t * 8, 1, t * 8);
+  }
+
+  for (let i = 0; i < segs; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    indices.push(a, c, b, b, c, d);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0x1a8ea6,
+    roughness: 0.07,
+    metalness: 0.08,
+    transmission: 0.35,
+    transparent: true,
+    opacity: 0.88,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.5,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 export function buildMagicForestWorld(): BuiltWorld {
@@ -78,9 +182,9 @@ export function buildMagicForestWorld(): BuiltWorld {
     mode: 'forest_valley',
     playRadius: playAreaRadius,
     surface: 'grass',
-    innerColor: 0x5c844c,
-    midColor: 0x3b6334,
-    outerColor: 0x244226,
+    innerColor: 0x629648,
+    midColor: 0x3e7034,
+    outerColor: 0x264c28,
     hillAmp: 0.24,
     seed: 4.1,
     span: 122,
@@ -88,58 +192,78 @@ export function buildMagicForestWorld(): BuiltWorld {
   });
   b.addGround(terrain);
 
-  // Clear woodland brook meandering through the clearing into a shimmering forest pond
-  const brookMat = glassMat(0x288c94, 0.84, 0.08);
-  for (let i = -9; i <= 7; i++) {
-    const bx = Math.sin(i * 0.45) * 1.45;
-    const bz = i * 1.18;
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.06, 18), brookMat);
-    seg.position.set(bx, getGroundY(bx, bz) + 0.015, bz);
-    b.addGround(seg);
+  // Smooth continuous meandering woodland brook & lined river pebbles
+  b.addGround(createContinuousBrook(getGroundY));
+  for (let i = -8; i <= 7; i++) {
+    const bz = i * 1.1;
+    const bx = Math.sin(bz * 0.38) * 1.48;
+    const side = i % 2 === 0 ? 1 : -1;
+    const bankRock = createRock(0.22 + (Math.abs(i) % 3) * 0.05, 0x7e857b);
+    bankRock.position.set(
+      bx + side * 0.78,
+      getGroundY(bx + side * 0.78, bz) - 0.03,
+      bz,
+    );
+    b.addDecorOnly(bankRock);
   }
-  const fPondX = Math.sin(8 * 0.45) * 1.45;
-  const fPondZ = 8.4;
-  const fPond = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.08, 28), brookMat);
-  fPond.position.set(fPondX, getGroundY(fPondX, fPondZ) + 0.02, fPondZ);
-  b.addGround(fPond);
 
-  // Timber arched footbridge
-  const timber = pbrSurfaceMat('wood', { tint: 0x7c593c, normalScale: 1.4 });
+  // Arched Timber Footbridge with rope-and-post handrails
+  const timber = pbrSurfaceMat('wood', { tint: 0x7c593c, normalScale: 1.45 });
   const bridge = new THREE.Group();
   for (let i = -3; i <= 3; i++) {
-    const archY = 0.26 - Math.abs(i) * 0.045;
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 1.35), timber);
+    const archY = 0.28 - Math.abs(i) * 0.045;
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 1.38), timber);
     plank.position.set(i * 0.36, archY, 0);
     bridge.add(plank);
+  }
+  for (const sz of [-0.66, 0.66]) {
+    for (const px of [-0.95, 0, 0.95]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.62, 8), timber);
+      post.position.set(px, 0.45 - Math.abs(px) * 0.1, sz);
+      bridge.add(post);
+    }
+    const railCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.98, 0.64, sz),
+      new THREE.Vector3(0, 0.78, sz),
+      new THREE.Vector3(0.98, 0.64, sz),
+    ]);
+    bridge.add(new THREE.Mesh(new THREE.TubeGeometry(railCurve, 12, 0.032, 6, false), timber));
   }
   bridge.position.set(0.3, getGroundY(0.3, 1.1), 1.1);
   b.addDecorOnly(bridge);
 
-  // Ancient Gnarled Woodland Treehouse with roots, balcony, ladder & fairy lanterns
+  // Ancient Gnarled Woodland Treehouse with spreading limbs, botanical leaf canopy & glowing fairy lights!
   const treehouse = new THREE.Group();
-  const barkMat = pbrSurfaceMat('bark', { tint: 0x6b503b, normalScale: 1.6 });
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.56, 2.95, 18), barkMat);
-  trunk.position.y = 1.48;
+  const barkMat = pbrSurfaceMat('bark', { tint: 0x6b503b, normalScale: 1.65, repeat: [2, 3] });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.56, 3.05, 18), barkMat);
+  trunk.position.y = 1.52;
   treehouse.add(trunk);
 
   // Spreading gnarled surface roots gripping the forest floor
-  for (let i = 0; i < 5; i++) {
-    const a = (i * Math.PI * 2) / 5 + 0.3;
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI * 2) / 6 + 0.3;
     const rootCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(Math.cos(a) * 1.15, 0.55, Math.sin(a) * 1.15),
-      new THREE.Vector3(Math.cos(a) * 1.75, 0.16, Math.sin(a) * 1.75),
-      new THREE.Vector3(Math.cos(a) * 2.15, -0.08, Math.sin(a) * 2.15),
+      new THREE.Vector3(Math.cos(a) * 1.12, 0.62, Math.sin(a) * 1.12),
+      new THREE.Vector3(Math.cos(a) * 1.75, 0.18, Math.sin(a) * 1.75),
+      new THREE.Vector3(Math.cos(a) * 2.18, -0.08, Math.sin(a) * 2.18),
     ]);
-    treehouse.add(new THREE.Mesh(new THREE.TubeGeometry(rootCurve, 10, 0.14, 8, false), barkMat));
+    treehouse.add(new THREE.Mesh(new THREE.TubeGeometry(rootCurve, 10, 0.145, 8, false), barkMat));
   }
 
+  // Hobbit-style round wooden door with brass knob & arched doorframe
+  const doorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.45, 0.06, 8, 20),
+    pbrSurfaceMat('wood', { tint: 0x4f3622, normalScale: 1.4 }),
+  );
+  doorRing.position.set(0, 0.68, 1.38);
+  treehouse.add(doorRing);
   const door = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 18), timber);
   door.rotation.x = Math.PI / 2;
   door.position.set(0, 0.68, 1.34);
   treehouse.add(door);
 
   // Timber balcony & small wooden ladder
-  const balcony = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.65), timber);
+  const balcony = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.1, 0.68), timber);
   balcony.position.set(0.45, 1.5, 1.38);
   treehouse.add(balcony);
   for (const lx of [-0.14, 0.14]) {
@@ -155,42 +279,70 @@ export function buildMagicForestWorld(): BuiltWorld {
     treehouse.add(rung);
   }
 
-  const warmWin = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), glowMat(0xffd97d, 1.6));
+  const warmWin = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), glowMat(0xffdf82, 1.8));
   warmWin.position.set(0.66, 1.92, 1.08);
   treehouse.add(warmWin);
 
-  // Hanging warm fairy lantern + PointLight
-  const fairyLamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), glowMat(0xffd275, 1.9));
-  fairyLamp.position.set(-0.2, 1.48, 1.64);
-  treehouse.add(fairyLamp);
-  const treeLight = new THREE.PointLight(0xffcf70, 2.0, 6.8, 2);
-  treeLight.position.set(0.2, 1.75, 1.75);
+  // Hanging warm fairy lanterns + PointLight
+  const lanternGlow = glowMat(0xffd275, 2.2);
+  for (const [fx, fy, fz] of [
+    [-0.25, 1.52, 1.65],
+    [1.12, 2.38, 1.58],
+    [-1.42, 2.55, 1.25],
+    [0.2, 2.72, 1.85],
+  ] as [number, number, number][]) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), lanternGlow);
+    bulb.position.set(fx, fy, fz);
+    treehouse.add(bulb);
+  }
+  const treeLight = new THREE.PointLight(0xffcf70, 2.4, 7.6, 2);
+  treeLight.position.set(0.2, 1.85, 1.85);
   treehouse.add(treeLight);
 
-  const foliage = pbrSurfaceMat('foliage', { tint: 0x42723c, normalScale: 1.5 });
-  const roof1 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 20, 14), foliage);
-  roof1.scale.set(1.15, 0.78, 1.15);
-  roof1.position.y = 3.55;
-  treehouse.add(roof1);
+  // Spreading ancient oak canopy limbs + lush botanical alpha-cutout leaf cards (NO blob sphere!)
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI * 2) / 6 + 0.2;
+    const bCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(a) * 0.65, 2.75, Math.sin(a) * 0.65),
+      new THREE.Vector3(Math.cos(a) * 1.45, 3.25, Math.sin(a) * 1.45),
+      new THREE.Vector3(Math.cos(a) * 2.1, 3.68, Math.sin(a) * 2.1),
+    ]);
+    treehouse.add(new THREE.Mesh(new THREE.TubeGeometry(bCurve, 8, 0.2, 7, false), barkMat));
+  }
 
-  const roof2 = new THREE.Mesh(new THREE.SphereGeometry(1.45, 18, 12), foliage);
-  roof2.position.y = 4.55;
-  treehouse.add(roof2);
+  const innerCoreMat = pbrSurfaceMat('foliage', { tint: 0x2c562c, normalScale: 1.5 });
+  const canopyCore = new THREE.Mesh(new THREE.SphereGeometry(1.38, 16, 12), innerCoreMat);
+  canopyCore.scale.set(1.28, 0.72, 1.25);
+  canopyCore.position.y = 3.72;
+  treehouse.add(canopyCore);
+
+  const canopyLeafMat = getFoliageCardMaterial('oak', 0x72b852, 0.055);
+  const canopyCardGeo = new THREE.PlaneGeometry(1.95, 1.95);
+  for (let i = 0; i < 28; i++) {
+    const a = i * 2.39996;
+    const ring = i < 8 ? 0.65 : i < 18 ? 1.55 : 2.15;
+    const cy = i < 8 ? 4.65 : i < 18 ? 4.12 : 3.45;
+    const card = new THREE.Mesh(canopyCardGeo, canopyLeafMat);
+    card.position.set(Math.cos(a) * ring, cy + ((i % 3) - 1) * 0.22, Math.sin(a) * ring);
+    card.rotation.set(0.35 + (i % 4) * 0.34, a + (i % 2) * 1.1, ((i % 3) - 1) * 0.35);
+    card.scale.setScalar(0.85 + (i % 3) * 0.16);
+    treehouse.add(card);
+  }
 
   treehouse.position.set(-1.6, getGroundY(-1.6, -3.4) - 0.1, -3.4);
   b.addObstacle('fairy-treehouse', treehouse, 0.35);
 
   // Realistic Forest Mushrooms
-  const m1 = createRealisticMushroom(1.15, 0xb83228);
+  const m1 = createRealisticMushroom(1.15, 0xc92c28);
   m1.position.set(3.6, getGroundY(3.6, -2.5) - 0.06, -2.5);
   const mush1Box = b.addObstacle('giant-mushroom-1', m1, 0.18);
   b.addAnchor('mushroom-cap', 3.6, mush1Box.max.y, -2.5);
 
-  const m2 = createRealisticMushroom(0.88, 0x8a4a6e);
+  const m2 = createRealisticMushroom(0.88, 0x9b4682);
   m2.position.set(-4.3, getGroundY(-4.3, 1.4) - 0.06, 1.4);
   b.addObstacle('giant-mushroom-2', m2, 0.14);
 
-  const m3 = createRealisticMushroom(0.75, 0xa8523a);
+  const m3 = createRealisticMushroom(0.75, 0xd46a28);
   m3.position.set(4.5, getGroundY(4.5, 2.2) - 0.06, 2.2);
   b.addObstacle('giant-mushroom-3', m3, 0.12);
 

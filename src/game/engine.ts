@@ -6,11 +6,17 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {
+  createDeepSpaceNebulaDome,
   createNightStarDome,
   createPhysicalSky,
   getSkyPresetForTime,
   tryLoadHdriEnvironment,
 } from '../graphics/atmosphere';
+import {
+  createAmbientWorldParticles,
+  createCinematicGradingPass,
+  type AmbientParticleField,
+} from '../graphics/cinematicPost';
 import {
   createContactShadowMesh,
   updateRealisticShaders,
@@ -146,6 +152,7 @@ export class GameEngine {
   private envRT: THREE.WebGLRenderTarget | null = null;
   private skyMesh: THREE.Object3D | null = null;
   private nightStars: THREE.Points | null = null;
+  private ambientParticles: AmbientParticleField | null = null;
 
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly sunLight: THREE.DirectionalLight;
@@ -361,6 +368,9 @@ export class GameEngine {
       const outputPass = new OutputPass();
       composer.addPass(outputPass);
 
+      const gradingPass = createCinematicGradingPass();
+      composer.addPass(gradingPass);
+
       this.composer = composer;
       this.gtaoPass = gtaoPass;
       this.bloomPass = bloomPass;
@@ -423,6 +433,11 @@ export class GameEngine {
       this.scene.background = new THREE.Color(
         preset.customBgColor ?? (preset.showNightStars ? 0x070d1c : 0x050814),
       );
+      this.scene.backgroundBlurriness = 0;
+      if (config.id === 'space' || preset.showNightStars) {
+        this.skyMesh = createDeepSpaceNebulaDome();
+        this.scene.add(this.skyMesh);
+      }
       if (preset.showNightStars) {
         this.nightStars = createNightStarDome();
         this.scene.add(this.nightStars);
@@ -431,14 +446,14 @@ export class GameEngine {
       this.sunLight.color.setHex(preset.sunColor);
       // Slightly deeper moonlit contrast in Night mode so the 3D flashlight beam shines dramatically!
       this.sunLight.intensity =
-        (config.id === 'space' ? 2.4 : 1.15) * preset.sunIntensityMult;
+        (config.id === 'space' ? 2.55 : 1.15) * preset.sunIntensityMult;
       this.fillLight.intensity = preset.showNightStars ? 0.14 : 0.45;
 
       const room = new RoomEnvironment();
       this.envRT = this.pmremGenerator.fromScene(room, 0.04);
       room.dispose();
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = preset.showNightStars ? 0.22 : 0.65;
+      this.scene.environmentIntensity = preset.showNightStars ? 0.22 : 0.68;
     }
 
     this.hemiLight.color.setHex(
@@ -472,21 +487,32 @@ export class GameEngine {
     // Slightly warmer bloom at sunset & night so lanterns/windows glow beautifully
     if (this.bloomPass) {
       this.bloomPass.strength =
-        timeOfDay === 'night' ? 0.34 : timeOfDay === 'sunset' ? 0.26 : 0.2;
-      this.bloomPass.threshold = timeOfDay === 'night' ? 0.78 : 0.95;
+        timeOfDay === 'night' ? 0.36 : timeOfDay === 'sunset' ? 0.28 : 0.24;
+      this.bloomPass.threshold = timeOfDay === 'night' ? 0.78 : 0.92;
     }
 
-    // Async CC0 HDRI IBL upgrade during day & golden sunset
+    // Async CC0 HDRI IBL + Photographic 360-degree Sky Backdrop upgrade during day & sunset
     if (timeOfDay === 'day' || timeOfDay === 'sunset') {
-      void tryLoadHdriEnvironment(config.id, this.pmremGenerator).then((hdrRT) => {
-        if (!hdrRT || this.disposed || this.loadSeq !== seq) {
-          hdrRT?.dispose();
+      void tryLoadHdriEnvironment(config.id, this.pmremGenerator).then((loaded) => {
+        if (!loaded || this.disposed || this.loadSeq !== seq) {
+          loaded?.envRT.dispose();
           return;
         }
         if (this.envRT) this.envRT.dispose();
-        this.envRT = hdrRT;
-        this.scene.environment = hdrRT.texture;
-        this.scene.environmentIntensity = timeOfDay === 'sunset' ? 0.72 : 1.02;
+        this.envRT = loaded.envRT;
+        this.scene.environment = loaded.envRT.texture;
+        this.scene.environmentIntensity = timeOfDay === 'sunset' ? 0.78 : 1.08;
+
+        // Show the real photographic 360° HDRI sky softly blurred behind the horizon in daylight!
+        if (timeOfDay === 'day' && preset.usePhysicalSky) {
+          if (this.skyMesh) {
+            this.scene.remove(this.skyMesh);
+            this.skyMesh = null;
+          }
+          this.scene.background = loaded.hdrTexture;
+          this.scene.backgroundBlurriness = 0.032;
+          this.scene.backgroundIntensity = 0.96;
+        }
       });
     }
   }
@@ -517,6 +543,11 @@ export class GameEngine {
       this.scene.remove(this.currentWorld.group);
       this.currentWorld = null;
     }
+    if (this.ambientParticles) {
+      this.scene.remove(this.ambientParticles.points);
+      this.ambientParticles.dispose();
+      this.ambientParticles = null;
+    }
     this.scene.remove(this.targetGroup);
     this.targetGroup = new THREE.Group();
     this.targetGroup.name = 'hidden-targets';
@@ -533,6 +564,9 @@ export class GameEngine {
     const world = buildWorld(config.id);
     this.currentWorld = world;
     this.scene.add(world.group);
+
+    this.ambientParticles = createAmbientWorldParticles(config.id);
+    this.scene.add(this.ambientParticles.points);
 
     this.applyWorldAtmosphere(config, timeOfDay, seq);
 
@@ -916,6 +950,9 @@ export class GameEngine {
 
       if (this.currentWorld) {
         this.currentWorld.update(elapsed, dt);
+      }
+      if (this.ambientParticles) {
+        this.ambientParticles.update(elapsed, dt, this.currentTimeOfDay);
       }
 
       this.updateHideouts(elapsed, dt);
