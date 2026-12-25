@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createInstancedPebbles } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createOrganicIslandTerrain,
@@ -251,6 +252,18 @@ export function buildSpaceStationWorld(): BuiltWorld {
     new THREE.PointsMaterial({ color: 0xf4f7ff, size: 0.24, transparent: true, opacity: 0.9 }),
   );
   b.group.add(starPts);
+
+  const lunarStones = createInstancedPebbles({
+    count: 160,
+    minRadius: 1.0,
+    maxRadius: islandRadius * 0.96,
+    getGroundY,
+    obstacles: b.obstacles,
+    colorA: 0x5c6472,
+    colorB: 0x9ca6b6,
+    seed: 401,
+  });
+  b.group.add(lunarStones);
 
   return {
     id: 'space',

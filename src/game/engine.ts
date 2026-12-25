@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {
   createPhysicalSky,
+  tryLoadHdriEnvironment,
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
 import type {
@@ -28,6 +34,9 @@ export class GameEngine {
   private readonly cameraRig: CameraRig;
   private readonly picker: TargetPicker;
   private readonly pmremGenerator: THREE.PMREMGenerator;
+  private composer: EffectComposer | null = null;
+  private gtaoPass: GTAOPass | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private skyMesh: THREE.Object3D | null = null;
 
@@ -50,6 +59,15 @@ export class GameEngine {
     const h = this.container.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.cameraRig.resize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+    if (this.gtaoPass) {
+      this.gtaoPass.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(w, h);
+    }
   };
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
@@ -80,7 +98,7 @@ export class GameEngine {
     this.pmremGenerator.compileEquirectangularShader();
 
     // Physically grounded outdoor daylight rig
-    this.hemiLight = new THREE.HemisphereLight(0xcfe4fa, 0x5c5346, 0.72);
+    this.hemiLight = new THREE.HemisphereLight(0xcfe4fa, 0x5c5346, 0.7);
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xfff1dc, 2.75);
@@ -89,16 +107,15 @@ export class GameEngine {
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 65;
-    this.sunLight.shadow.camera.left = -13;
-    this.sunLight.shadow.camera.right = 13;
-    this.sunLight.shadow.camera.top = 13;
-    this.sunLight.shadow.camera.bottom = -13;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.035;
+    this.sunLight.shadow.camera.left = -12.5;
+    this.sunLight.shadow.camera.right = 12.5;
+    this.sunLight.shadow.camera.top = 12.5;
+    this.sunLight.shadow.camera.bottom = -12.5;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight);
 
-    // Subtle cool sky bounce light from opposite azimuth
-    this.fillLight = new THREE.DirectionalLight(0x9ec5e8, 0.55);
+    this.fillLight = new THREE.DirectionalLight(0x9ec5e8, 0.52);
     this.fillLight.position.set(-14, 9, -12);
     this.scene.add(this.fillLight);
 
@@ -108,6 +125,9 @@ export class GameEngine {
       this.renderer.domElement,
       width / Math.max(1, height),
     );
+
+    // Photorealistic Post-Processing: GTAO contact shadows + subtle UnrealBloom + ACES Output
+    this.initPostProcessing(width, height);
 
     this.picker = new TargetPicker({
       domElement: this.renderer.domElement,
@@ -125,7 +145,63 @@ export class GameEngine {
     this.startLoop();
   }
 
-  private applyWorldAtmosphere(config: WorldConfig): void {
+  private initPostProcessing(width: number, height: number): void {
+    try {
+      const composer = new EffectComposer(this.renderer);
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      composer.setSize(width, height);
+
+      const renderPass = new RenderPass(this.scene, this.cameraRig.camera);
+      composer.addPass(renderPass);
+
+      const gtaoPass = new GTAOPass(
+        this.scene,
+        this.cameraRig.camera,
+        width,
+        height,
+      );
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = 0.62;
+      gtaoPass.updateGtaoMaterial({
+        radius: 0.48,
+        distanceExponent: 1.75,
+        thickness: 1.1,
+        samples: 8,
+        scale: 1.0,
+      });
+      gtaoPass.updatePdMaterial({
+        lumaPhi: 10,
+        depthPhi: 2,
+        normalPhi: 3,
+        radius: 4,
+        rings: 2,
+        samples: 6,
+      });
+      composer.addPass(gtaoPass);
+
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.2,
+        0.42,
+        0.95,
+      );
+      composer.addPass(bloomPass);
+
+      const outputPass = new OutputPass();
+      composer.addPass(outputPass);
+
+      this.composer = composer;
+      this.gtaoPass = gtaoPass;
+      this.bloomPass = bloomPass;
+    } catch {
+      // Graceful fallback to direct renderer on constrained WebGL hardware
+      this.composer = null;
+      this.gtaoPass = null;
+      this.bloomPass = null;
+    }
+  }
+
+  private applyWorldAtmosphere(config: WorldConfig, seq: number): void {
     const preset = WORLD_SKY_PRESETS[config.id];
 
     if (this.skyMesh) {
@@ -146,7 +222,6 @@ export class GameEngine {
       this.scene.add(sky);
       this.scene.background = null;
 
-      // Align directional sun exactly with physical sky sun disk
       this.sunLight.position.copy(sunDirection).multiplyScalar(28);
       this.sunLight.color.setHex(config.sunColor);
       this.sunLight.intensity = config.sunIntensity * 1.45;
@@ -155,7 +230,6 @@ export class GameEngine {
         .normalize()
         .multiplyScalar(20);
 
-      // Bake genuine HDR-like PMREM reflections from the actual physical Sky
       const pmremScene = new THREE.Scene();
       const { sky: envSky } = createPhysicalSky(preset);
       pmremScene.add(envSky);
@@ -163,7 +237,6 @@ export class GameEngine {
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = 0.85;
     } else {
-      // Deep space atmosphere with crisp studio reflections for metallic hulls
       this.scene.background = new THREE.Color(0x050814);
       this.sunLight.position.set(...config.sunPos);
       this.sunLight.color.setHex(0xeef6ff);
@@ -177,6 +250,18 @@ export class GameEngine {
 
     this.hemiLight.color.setHex(config.hemiSkyColor);
     this.hemiLight.groundColor.setHex(config.hemiGroundColor);
+
+    // Optional async upgrade if a real .hdr environment is configured in public/hdri/manifest.json
+    void tryLoadHdriEnvironment(config.id, this.pmremGenerator).then((hdrRT) => {
+      if (!hdrRT || this.disposed || this.loadSeq !== seq) {
+        hdrRT?.dispose();
+        return;
+      }
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = hdrRT;
+      this.scene.environment = hdrRT.texture;
+      this.scene.environmentIntensity = 1.0;
+    });
   }
 
   loadLevel(config: WorldConfig, difficulty: Difficulty): void {
@@ -184,7 +269,6 @@ export class GameEngine {
     const seq = this.loadSeq;
     this.hintedId = null;
 
-    // Clear previous world & targets
     if (this.currentWorld) {
       this.scene.remove(this.currentWorld.group);
       this.currentWorld = null;
@@ -195,14 +279,12 @@ export class GameEngine {
     this.scene.add(this.targetGroup);
     this.activeTargets = [];
 
-    this.applyWorldAtmosphere(config);
+    this.applyWorldAtmosphere(config, seq);
 
-    // Build photorealistic 3D world with organic terrain, obstacles & anchors
     const world = buildWorld(config.id);
     this.currentWorld = world;
     this.scene.add(world.group);
 
-    // Deterministically place all hidden objects with zero Box3 clipping
     const placedBoxes: THREE.Box3[] = [];
     for (const spec of config.items) {
       const visual = createObjectMesh(spec.id);
@@ -253,7 +335,6 @@ export class GameEngine {
       };
       this.activeTargets.push(target);
 
-      // Optional non-blocking GLTF asset upgrade if registered in manifest
       void tryUpgradeWithGltf(spec.id, localBox).then((gltfVisual) => {
         if (!gltfVisual || this.disposed || this.loadSeq !== seq) return;
         if (spec.rotY !== undefined) {
@@ -310,7 +391,12 @@ export class GameEngine {
 
       this.updateTargets(elapsed, dt);
       this.cameraRig.update(dt);
-      this.renderer.render(this.scene, this.cameraRig.camera);
+
+      if (this.composer) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.cameraRig.camera);
+      }
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -359,6 +445,8 @@ export class GameEngine {
     window.removeEventListener('resize', this.handleResize);
     this.picker.dispose();
     this.cameraRig.dispose();
+    this.gtaoPass?.dispose();
+    this.composer?.dispose();
     if (this.envRT) this.envRT.dispose();
     this.pmremGenerator.dispose();
     this.renderer.dispose();

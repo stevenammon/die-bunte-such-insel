@@ -1,8 +1,56 @@
 import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import type { WorldId } from '../types/game';
 import { getSoftCloudTexture, getWaterNormalTexture } from './pbrTextures';
+
+const rgbeLoader = new RGBELoader();
+let hdriManifestPromise: Promise<Partial<Record<WorldId, string>>> | null = null;
+
+async function loadHdriManifest(): Promise<Partial<Record<WorldId, string>>> {
+  if (!hdriManifestPromise) {
+    hdriManifestPromise = (async () => {
+      try {
+        const res = await fetch('./hdri/manifest.json', { cache: 'no-cache' });
+        if (!res.ok) return {};
+        return (await res.json()) as Partial<Record<WorldId, string>>;
+      } catch {
+        return {};
+      }
+    })();
+  }
+  return hdriManifestPromise;
+}
+
+/**
+ * Optional 360-degree HDRI (.hdr) loader: place Poly Haven CC0 .hdr files in
+ * `public/hdri/` and map `worldId -> "./hdri/file.hdr"` in `public/hdri/manifest.json`
+ * to automatically upgrade a world's lighting and reflections.
+ */
+export async function tryLoadHdriEnvironment(
+  worldId: WorldId,
+  pmrem: THREE.PMREMGenerator,
+): Promise<THREE.WebGLRenderTarget | null> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
+  const manifest = await loadHdriManifest();
+  const url = manifest[worldId];
+  if (!url) return null;
+
+  return new Promise((resolve) => {
+    rgbeLoader.load(
+      url,
+      (hdrTex) => {
+        hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+        const rt = pmrem.fromEquirectangular(hdrTex);
+        hdrTex.dispose();
+        resolve(rt);
+      },
+      undefined,
+      () => resolve(null),
+    );
+  });
+}
 
 export interface SkyPreset {
   usePhysicalSky: boolean;

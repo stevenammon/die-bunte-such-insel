@@ -174,52 +174,57 @@ function clampByte(v: number): number {
 
 const SURFACE_SPECS: Record<PbrSurfaceKind, SurfaceSpec> = {
   grass: {
-    size: 256,
+    size: 512,
     repeat: [6, 6],
-    normalStrength: 2.8,
+    normalStrength: 2.4,
     sample: (u, v) => {
-      const macro = fbmTileable(u, v, 4, 4, 4, 11);
-      const blade = fbmTileable(u, v, 32, 32, 3, 29);
-      const clover = fbmTileable(u, v, 12, 12, 2, 53);
-      const h = macro * 0.45 + blade * 0.55;
-      const r = 56 + macro * 42 + blade * 24 + (clover > 0.72 ? 14 : 0);
-      const g = 98 + macro * 48 + blade * 34;
-      const b = 38 + macro * 22 + blade * 14;
+      const macro = fbmTileable(u, v, 5, 5, 4, 11);
+      const blade = fbmTileable(u, v, 48, 48, 3, 29);
+      const fine = valueNoiseTileable(u, v, 96, 96, 61);
+      const clover = fbmTileable(u, v, 14, 14, 2, 53);
+      const h = macro * 0.35 + blade * 0.45 + fine * 0.2;
+      const r = 52 + macro * 38 + blade * 20 + fine * 10 + (clover > 0.72 ? 12 : 0);
+      const g = 92 + macro * 44 + blade * 32 + fine * 14;
+      const b = 36 + macro * 20 + blade * 12 + fine * 6;
       return { r, g, b, h, rough: 0.78 + (1 - blade) * 0.18 };
     },
   },
   sand: {
-    size: 256,
-    repeat: [5, 5],
-    normalStrength: 2.2,
+    size: 512,
+    repeat: [6, 6],
+    normalStrength: 1.35,
     sample: (u, v) => {
-      const ripple = Math.sin((u * 10 + fbmTileable(u, v, 4, 4, 3, 71) * 1.6) * Math.PI * 2) * 0.5 + 0.5;
-      const grain = fbmTileable(u, v, 48, 48, 2, 83);
-      const macro = fbmTileable(u, v, 4, 4, 3, 97);
-      const h = ripple * 0.55 + grain * 0.3 + macro * 0.15;
-      const r = 205 + macro * 28 + grain * 18 - ripple * 8;
-      const g = 186 + macro * 26 + grain * 16 - ripple * 10;
-      const b = 144 + macro * 20 + grain * 14 - ripple * 12;
-      return { r, g, b, h, rough: 0.8 + grain * 0.16 };
+      // Fine natural coastal sand with subtle wind ripples & mineral/shell micro-speckles
+      const drift = fbmTileable(u, v, 4, 4, 3, 71);
+      const ripple = Math.sin((u * 14 + drift * 2.2) * Math.PI * 2) * 0.5 + 0.5;
+      const grain = fbmTileable(u, v, 64, 64, 3, 83);
+      const quartz = valueNoiseTileable(u, v, 128, 128, 97);
+      const sparkle = quartz > 0.88 ? 16 : 0;
+      const h = ripple * 0.28 + grain * 0.42 + quartz * 0.3;
+      const r = 210 + drift * 20 + grain * 14 - ripple * 5 + sparkle;
+      const g = 192 + drift * 18 + grain * 12 - ripple * 6 + sparkle;
+      const b = 152 + drift * 14 + grain * 10 - ripple * 7 + sparkle * 0.7;
+      return { r, g, b, h, rough: sparkle > 0 ? 0.42 : 0.82 + grain * 0.14 };
     },
   },
   wood: {
-    size: 256,
+    size: 512,
     repeat: [2, 2],
-    normalStrength: 3.4,
+    normalStrength: 3.2,
     sample: (u, v) => {
       const plankRow = Math.floor(v * 6);
       const plankLocalV = (v * 6) % 1;
-      const seam = plankLocalV < 0.045 || plankLocalV > 0.955 ? 1 : 0;
-      const grainNoise = fbmTileable(u, v, 4, 24, 4, 101 + plankRow * 7);
-      const ring = Math.sin((v * 34 + grainNoise * 5.2) * Math.PI) * 0.5 + 0.5;
-      const tint = (hash2(plankRow, 3, 19) - 0.5) * 24;
-      const dark = seam ? 0.38 : 1.0;
-      const h = seam ? 0.08 : 0.45 + ring * 0.35 + grainNoise * 0.2;
-      const r = (132 + ring * 34 + tint) * dark;
-      const g = (92 + ring * 24 + tint * 0.7) * dark;
-      const b = (56 + ring * 14 + tint * 0.5) * dark;
-      return { r, g, b, h, rough: seam ? 0.96 : 0.62 + (1 - ring) * 0.24 };
+      const seam = plankLocalV < 0.035 || plankLocalV > 0.965 ? 1 : 0;
+      const grainNoise = fbmTileable(u, v, 6, 32, 4, 101 + plankRow * 7);
+      const fineFiber = valueNoiseTileable(u, v, 16, 128, 127 + plankRow * 3);
+      const ring = Math.sin((v * 38 + grainNoise * 5.6) * Math.PI) * 0.5 + 0.5;
+      const tint = (hash2(plankRow, 3, 19) - 0.5) * 26;
+      const dark = seam ? 0.34 : 1.0;
+      const h = seam ? 0.06 : 0.42 + ring * 0.34 + grainNoise * 0.14 + fineFiber * 0.1;
+      const r = (128 + ring * 34 + fineFiber * 12 + tint) * dark;
+      const g = (88 + ring * 24 + fineFiber * 9 + tint * 0.7) * dark;
+      const b = (54 + ring * 14 + fineFiber * 6 + tint * 0.5) * dark;
+      return { r, g, b, h, rough: seam ? 0.96 : 0.6 + (1 - ring) * 0.26 };
     },
   },
   bark: {
@@ -478,20 +483,21 @@ export function getWaterNormalTexture(): THREE.CanvasTexture | null {
   if (cachedWaterNormals) return cachedWaterNormals;
   if (typeof document === 'undefined') return null;
 
-  const size = 256;
+  const size = 512;
   const height = new Float32Array(size * size);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const w1 = fbmTileable(u, v, 6, 6, 4, 701);
-      const w2 = fbmTileable(u + 0.37, v + 0.19, 14, 14, 3, 733);
-      const swell = Math.sin((u * 4 + v * 2 + w1 * 1.4) * Math.PI * 2) * 0.5 + 0.5;
-      height[y * size + x] = w1 * 0.45 + w2 * 0.35 + swell * 0.2;
+      const w2 = fbmTileable(u + 0.37, v + 0.19, 18, 18, 3, 733);
+      const capillary = valueNoiseTileable(u, v, 48, 48, 761);
+      const swell = Math.sin((u * 5 + v * 3 + w1 * 1.4) * Math.PI * 2) * 0.5 + 0.5;
+      height[y * size + x] = w1 * 0.42 + w2 * 0.32 + swell * 0.16 + capillary * 0.1;
     }
   }
 
-  const canvas = buildNormalFromHeight(height, size, 3.6);
+  const canvas = buildNormalFromHeight(height, size, 3.2);
   if (!canvas) return null;
 
   const tex = new THREE.CanvasTexture(canvas);

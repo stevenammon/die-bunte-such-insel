@@ -4,6 +4,12 @@ import {
   createWispyCloudLayer,
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
+import {
+  createCirclingSeagulls,
+  createCoastalFoamRing,
+  createInstancedGrass,
+  createInstancedPebbles,
+} from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createBarrel,
@@ -223,6 +229,43 @@ export function buildPirateBayWorld(): BuiltWorld {
   pirateFlag.position.set(0.48, 4.92, 0.25);
   ship.add(pirateFlag);
 
+  // Wooden crow's nest lookout basket + stern brass lantern
+  const crowsNest = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.26, 0.34, 14),
+    hullWood,
+  );
+  crowsNest.position.set(0, 4.32, 0.25);
+  ship.add(crowsNest);
+
+  const sternLantern = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 8),
+    glowMat(0xffd27d, 1.8),
+  );
+  sternLantern.position.set(0, 1.72, -1.96);
+  ship.add(sternLantern);
+
+  // Timber side gunwale railings + taut rigging stays
+  for (const s of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 3.3), hullWood);
+    rail.position.set(s * 0.88, 1.06, 0.15);
+    ship.add(rail);
+
+    const shroud = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 3.35, 6),
+      pbrSurfaceMat('fabric', { tint: 0x6b563c }),
+    );
+    shroud.position.set(s * 0.44, 2.55, 0.25);
+    shroud.rotation.z = s * 0.26;
+    ship.add(shroud);
+  }
+  const forestay = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.016, 0.016, 4.2, 6),
+    pbrSurfaceMat('fabric', { tint: 0x6b563c }),
+  );
+  forestay.position.set(0, 2.85, 1.75);
+  forestay.rotation.x = 0.65;
+  ship.add(forestay);
+
   ship.position.set(-7.6, -0.05, 5.2);
   ship.rotation.y = 0.72;
   b.addDecorOnly(ship);
@@ -332,6 +375,38 @@ export function buildPirateBayWorld(): BuiltWorld {
   const clouds = createWispyCloudLayer(6, 18, 36);
   b.group.add(clouds.group);
 
+  // GPU-instanced 3D clearing grass, beach pebbles, surf foam & circling gulls
+  const grassTufts = createInstancedGrass({
+    count: 280,
+    centerX: -0.6,
+    centerZ: -0.9,
+    maxRadius: 3.55,
+    getGroundY,
+    obstacles: b.obstacles,
+    baseColor: 0x4d7a36,
+    tipTint: 0x85a454,
+    seed: 201,
+  });
+  b.group.add(grassTufts.mesh);
+
+  const pebbles = createInstancedPebbles({
+    count: 165,
+    minRadius: islandRadius * 0.64,
+    maxRadius: islandRadius * 1.02,
+    getGroundY,
+    obstacles: b.obstacles,
+    colorA: 0x7e7970,
+    colorB: 0xd4c6a8,
+    seed: 202,
+  });
+  b.group.add(pebbles);
+
+  const foam = createCoastalFoamRing(islandRadius, 2.7, -0.055);
+  b.group.add(foam.mesh);
+
+  const gulls = createCirclingSeagulls(4, 7.8, 6.4);
+  b.group.add(gulls.group);
+
   return {
     id: 'pirate',
     group: b.group,
@@ -345,6 +420,9 @@ export function buildPirateBayWorld(): BuiltWorld {
       ship.rotation.z = Math.sin(elapsed * 1.2) * 0.035;
       water.update(dt);
       clouds.update(dt);
+      grassTufts.update(elapsed);
+      foam.update(elapsed);
+      gulls.update(elapsed);
     },
   };
 }

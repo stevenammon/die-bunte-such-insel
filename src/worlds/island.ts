@@ -4,6 +4,13 @@ import {
   createWispyCloudLayer,
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
+import {
+  createChimneySmoke,
+  createCirclingSeagulls,
+  createCoastalFoamRing,
+  createInstancedGrass,
+  createInstancedPebbles,
+} from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createOakTree,
@@ -320,6 +327,40 @@ export function buildIslandWorld(): BuiltWorld {
   const clouds = createWispyCloudLayer(6, 18, 36);
   b.group.add(clouds.group);
 
+  // GPU-instanced 3D meadow grass, beach pebbles, surf foam, seagulls & chimney smoke
+  const grassTufts = createInstancedGrass({
+    count: 540,
+    maxRadius: islandRadius * 0.78,
+    getGroundY,
+    obstacles: b.obstacles,
+    baseColor: 0x4f7e38,
+    tipTint: 0x86ad52,
+    seed: 101,
+    filter: (x, z) => Math.hypot(x - pondX, z - pondZ) > 2.0,
+  });
+  b.group.add(grassTufts.mesh);
+
+  const pebbles = createInstancedPebbles({
+    count: 140,
+    minRadius: islandRadius * 0.72,
+    maxRadius: islandRadius * 1.02,
+    getGroundY,
+    obstacles: b.obstacles,
+    seed: 102,
+  });
+  b.group.add(pebbles);
+
+  const foam = createCoastalFoamRing(islandRadius, 1.2, -0.055);
+  b.group.add(foam.mesh);
+
+  const gulls = createCirclingSeagulls(4, 7.6, 6.2);
+  b.group.add(gulls.group);
+
+  // Chimney top world coords (rotated around house center)
+  const smokeOrigin = new THREE.Vector3(hx + 0.45, getGroundY(hx, hz) + 3.05, hz - 0.55);
+  const smoke = createChimneySmoke(smokeOrigin);
+  b.group.add(smoke.group);
+
   return {
     id: 'island',
     group: b.group,
@@ -327,10 +368,14 @@ export function buildIslandWorld(): BuiltWorld {
     anchors: b.anchors,
     playRadius: islandRadius - 0.55,
     getGroundY,
-    update: (_elapsed, dt) => {
+    update: (elapsed, dt) => {
       rotor.rotation.z -= dt * 1.05;
       water.update(dt);
       clouds.update(dt);
+      grassTufts.update(elapsed);
+      foam.update(elapsed);
+      gulls.update(elapsed);
+      smoke.update(elapsed);
     },
   };
 }

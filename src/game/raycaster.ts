@@ -25,6 +25,8 @@ export function createHitSphere(
   const mesh = new THREE.Mesh(SHARED_HIT_GEO, SHARED_HIT_MAT);
   mesh.scale.setScalar(finalRadius);
   mesh.position.copy(sphere.center);
+  // Layer 1 keeps hit-spheres completely invisible to GTAOPass & main camera while raycasting them on Layer 1
+  mesh.layers.set(1);
   mesh.renderOrder = 10;
   return mesh;
 }
@@ -119,6 +121,7 @@ export class TargetPicker {
     if (targets.length === 0) return null;
 
     const hitSpheres = targets.map((t) => t.hitSphere);
+    this.raycaster.layers.set(1);
     const sphereHits = this.raycaster.intersectObjects(hitSpheres, false);
     if (sphereHits.length > 0) {
       const hitObj = sphereHits[0].object;
@@ -126,7 +129,8 @@ export class TargetPicker {
       if (target) return target;
     }
 
-    // Fallback: direct visual geometry hit
+    // Fallback: direct visual geometry hit on default layer 0
+    this.raycaster.layers.set(0);
     const visuals = targets.map((t) => t.visual);
     const visualHits = this.raycaster.intersectObjects(visuals, true);
     if (visualHits.length > 0) {

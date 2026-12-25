@@ -4,6 +4,11 @@ import {
   createWispyCloudLayer,
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
+import {
+  createCoastalFoamRing,
+  createInstancedGrass,
+  createInstancedPebbles,
+} from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createBarrel,
@@ -215,6 +220,31 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   const clouds = createWispyCloudLayer(6, 18, 36);
   b.group.add(clouds.group);
 
+  const grassTufts = createInstancedGrass({
+    count: 380,
+    maxRadius: islandRadius * 0.85,
+    getGroundY,
+    obstacles: b.obstacles,
+    baseColor: 0x4b7438,
+    tipTint: 0x7c9c50,
+    seed: 601,
+    filter: (x, z) => Math.hypot(x, z - 0.5) > 4.65,
+  });
+  b.group.add(grassTufts.mesh);
+
+  const pebbles = createInstancedPebbles({
+    count: 110,
+    minRadius: islandRadius * 0.78,
+    maxRadius: islandRadius * 1.02,
+    getGroundY,
+    obstacles: b.obstacles,
+    seed: 602,
+  });
+  b.group.add(pebbles);
+
+  const foam = createCoastalFoamRing(islandRadius, 7.9, -0.065);
+  b.group.add(foam.mesh);
+
   return {
     id: 'castle',
     group: b.group,
@@ -228,6 +258,8 @@ export function buildMedievalCastleWorld(): BuiltWorld {
       });
       moat.update(dt);
       clouds.update(dt);
+      grassTufts.update(elapsed);
+      foam.update(elapsed);
     },
   };
 }

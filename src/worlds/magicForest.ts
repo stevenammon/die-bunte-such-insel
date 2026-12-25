@@ -4,6 +4,11 @@ import {
   createWispyCloudLayer,
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
+import {
+  createCoastalFoamRing,
+  createInstancedGrass,
+  createInstancedPebbles,
+} from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createOakTree,
@@ -211,6 +216,33 @@ export function buildMagicForestWorld(): BuiltWorld {
   const clouds = createWispyCloudLayer(5, 19, 36);
   b.group.add(clouds.group);
 
+  const grassTufts = createInstancedGrass({
+    count: 600,
+    maxRadius: islandRadius * 0.82,
+    getGroundY,
+    obstacles: b.obstacles,
+    baseColor: 0x386634,
+    tipTint: 0x6c9c4e,
+    scaleRange: [0.85, 1.55],
+    seed: 301,
+  });
+  b.group.add(grassTufts.mesh);
+
+  const pebbles = createInstancedPebbles({
+    count: 130,
+    minRadius: 0.6,
+    maxRadius: islandRadius * 0.98,
+    getGroundY,
+    obstacles: b.obstacles,
+    colorA: 0x626b64,
+    colorB: 0x9aa498,
+    seed: 302,
+  });
+  b.group.add(pebbles);
+
+  const foam = createCoastalFoamRing(islandRadius, 4.1, -0.07);
+  b.group.add(foam.mesh);
+
   return {
     id: 'forest',
     group: b.group,
@@ -221,6 +253,8 @@ export function buildMagicForestWorld(): BuiltWorld {
     update: (elapsed, dt) => {
       water.update(dt);
       clouds.update(dt);
+      grassTufts.update(elapsed);
+      foam.update(elapsed);
       for (const f of fireflies) {
         f.mesh.position.y = f.base.y + Math.sin(elapsed * 2.2 + f.phase) * 0.28;
         f.mesh.position.x = f.base.x + Math.cos(elapsed * 1.2 + f.phase) * 0.24;

@@ -4,6 +4,11 @@ import {
   createWispyCloudLayer,
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
+import {
+  createChimneySmoke,
+  createCoastalFoamRing,
+  createInstancedPebbles,
+} from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createOrganicIslandTerrain,
@@ -214,6 +219,25 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   const clouds = createWispyCloudLayer(5, 19, 36);
   b.group.add(clouds.group);
 
+  const icyPebbles = createInstancedPebbles({
+    count: 115,
+    minRadius: islandRadius * 0.72,
+    maxRadius: islandRadius * 1.02,
+    getGroundY,
+    obstacles: b.obstacles,
+    colorA: 0x7c8c9c,
+    colorB: 0xdce8f4,
+    seed: 501,
+  });
+  b.group.add(icyPebbles);
+
+  const foam = createCoastalFoamRing(islandRadius, 6.3, -0.075);
+  b.group.add(foam.mesh);
+
+  const smokeOrigin = new THREE.Vector3(-1.95, getGroundY(-2.5, -2.2) + 3.05, -2.7);
+  const smoke = createChimneySmoke(smokeOrigin);
+  b.group.add(smoke.group);
+
   return {
     id: 'alps',
     group: b.group,
@@ -225,6 +249,8 @@ export function buildSnowAlpsWorld(): BuiltWorld {
       gondolaPivot.rotation.z = Math.sin(elapsed * 1.8) * 0.12;
       water.update(dt);
       clouds.update(dt);
+      foam.update(elapsed);
+      smoke.update(elapsed);
       const posAttr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < snowCount; i++) {
         let y = posAttr.getY(i) - dt * 0.95;
