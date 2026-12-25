@@ -13,7 +13,9 @@ export const CinematicGradingShader = {
     uVibrance: { value: 0.24 },
     uContrast: { value: 1.07 },
     uWarmth: { value: 0.035 },
-    uVignette: { value: 0.16 },
+    uVignette: { value: 0.15 },
+    uTiltShift: { value: 1.0 },
+    uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -28,11 +30,32 @@ export const CinematicGradingShader = {
     uniform float uContrast;
     uniform float uWarmth;
     uniform float uVignette;
+    uniform float uTiltShift;
+    uniform vec2 uTexelSize;
     varying vec2 vUv;
 
     void main() {
-      vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 col = tex.rgb;
+      vec4 centerSample = texture2D(tDiffuse, vUv);
+      vec3 col = centerSample.rgb;
+
+      // 0) Optional Miniature Tilt-Shift Diorama Bokeh (keeps central 56% razor sharp!)
+      if (uTiltShift > 0.01) {
+        float edgeDist = abs(vUv.y - 0.5);
+        float blurAmt = smoothstep(0.28, 0.5, edgeDist) * 2.6 * uTiltShift;
+        if (blurAmt > 0.05) {
+          vec2 px = uTexelSize * blurAmt;
+          vec3 acc = col * 0.24;
+          acc += texture2D(tDiffuse, vUv + vec2( px.x,  0.0)).rgb * 0.095;
+          acc += texture2D(tDiffuse, vUv + vec2(-px.x,  0.0)).rgb * 0.095;
+          acc += texture2D(tDiffuse, vUv + vec2( 0.0,  px.y)).rgb * 0.095;
+          acc += texture2D(tDiffuse, vUv + vec2( 0.0, -px.y)).rgb * 0.095;
+          acc += texture2D(tDiffuse, vUv + vec2( px.x * 0.72,  px.y * 0.72)).rgb * 0.095;
+          acc += texture2D(tDiffuse, vUv + vec2(-px.x * 0.72,  px.y * 0.72)).rgb * 0.095;
+          acc += texture2D(tDiffuse, vUv + vec2( px.x * 0.72, -px.y * 0.72)).rgb * 0.095;
+          acc += texture2D(tDiffuse, vUv + vec2(-px.x * 0.72, -px.y * 0.72)).rgb * 0.095;
+          col = acc;
+        }
+      }
 
       // 1) Gentle filmic S-curve contrast around mid-grey
       col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);
@@ -57,13 +80,15 @@ export const CinematicGradingShader = {
       float vig = 1.0 - smoothstep(0.42, 0.92, dist) * uVignette;
       col *= vig;
 
-      gl_FragColor = vec4(clamp(col, 0.0, 1.0), tex.a);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), centerSample.a);
     }
   `,
 };
 
-export function createCinematicGradingPass(): ShaderPass {
-  return new ShaderPass(CinematicGradingShader);
+export function createCinematicGradingPass(width = 1280, height = 720): ShaderPass {
+  const pass = new ShaderPass(CinematicGradingShader);
+  pass.uniforms.uTexelSize.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
+  return pass;
 }
 
 // ============================================================================

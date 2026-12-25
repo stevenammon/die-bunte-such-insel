@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createWispyCloudLayer } from '../graphics/atmosphere';
+import { createMeadowButterflies } from '../graphics/livingDetails';
 import {
   createInstancedBushes,
   createInstancedGrass,
@@ -21,6 +22,7 @@ import {
   createWideLandscapeTerrain,
   WorldSceneBuilder,
 } from './shared/helpers';
+import { createScannedWoodenBucket } from './shared/propAssets';
 import {
   clearcoatMat,
   glassMat,
@@ -331,6 +333,13 @@ export function buildSunnyFarmWorld(): BuiltWorld {
     }),
   );
 
+  const bucket = createScannedWoodenBucket(1.1);
+  bucket.position.set(-0.65, getGroundY(-0.65, -0.85) - 0.02, -0.85);
+  b.addDecorOnly(bucket);
+
+  const butterflies = createMeadowButterflies(5, getGroundY);
+  b.group.add(butterflies.group);
+
   return {
     id: 'farm',
     group: b.group,
@@ -342,6 +351,7 @@ export function buildSunnyFarmWorld(): BuiltWorld {
       rotorPivot.rotation.z -= dt * 1.45;
       clouds.update(dt);
       grass.update(elapsed);
+      butterflies.update(elapsed);
     },
   };
 }

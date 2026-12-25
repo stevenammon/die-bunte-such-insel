@@ -353,6 +353,14 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
       string,
       { url: string }
     >;
+    const texManifest = (await import('../public/textures/manifest.json')).default as Record<
+      string,
+      { map: string; normalMap: string; roughnessMap: string }
+    >;
+    const propManifest = (await import('../public/models/props/manifest.json')).default as Record<
+      string,
+      string
+    >;
     const { createOrganicLoftGeometry } = await import('../src/objects/builders/parts');
 
     expect(Object.keys(hdriManifest).length).toBeGreaterThanOrEqual(6);
@@ -360,8 +368,20 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
       expect(url.endsWith('.hdr')).toBe(true);
     }
 
+    expect(Object.keys(texManifest).length).toBeGreaterThanOrEqual(8);
+    for (const entry of Object.values(texManifest)) {
+      expect(entry.map.endsWith('.jpg')).toBe(true);
+      expect(entry.normalMap.endsWith('.jpg')).toBe(true);
+      expect(entry.roughnessMap.endsWith('.jpg')).toBe(true);
+    }
+
+    expect(Object.keys(propManifest).length).toBeGreaterThanOrEqual(4);
+    for (const url of Object.values(propManifest)) {
+      expect(url.endsWith('.gltf') || url.endsWith('.glb')).toBe(true);
+    }
+
     const allItemIds = new Set(LEVELS.flatMap((l) => l.items.map((i) => i.id)));
-    expect(Object.keys(modelManifest).length).toBeGreaterThanOrEqual(8);
+    expect(Object.keys(modelManifest).length).toBeGreaterThanOrEqual(13);
     for (const [id, entry] of Object.entries(modelManifest)) {
       expect(allItemIds.has(id)).toBe(true);
       expect(entry.url.endsWith('.gltf') || entry.url.endsWith('.glb')).toBe(true);

@@ -295,6 +295,7 @@ function bootstrap(): void {
     onAudioSettingsChange: (patch) => {
       const updated = state.updateAudioSettings(patch);
       sound.applySettings(updated);
+      engine?.setTiltShiftEnabled(updated.tiltShiftEnabled !== false);
     },
     onResetAllProgress: () => {
       sound.playClick();
@@ -400,6 +401,9 @@ function bootstrap(): void {
           hud.setRadar(temp, text);
         },
       });
+      engine.setTiltShiftEnabled(
+        state.getSnapshot().audioSettings.tiltShiftEnabled !== false,
+      );
       syncEngineLevel();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createWispyCloudLayer } from '../graphics/atmosphere';
+import { createSoaringEagles } from '../graphics/livingDetails';
 import {
   createChimneySmoke,
   createInstancedPebbles,
@@ -308,6 +309,9 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   const smoke = createChimneySmoke(smokeOrigin);
   b.group.add(smoke.group);
 
+  const eagles = createSoaringEagles(2);
+  b.group.add(eagles.group);
+
   return {
     id: 'alps',
     group: b.group,
@@ -319,6 +323,7 @@ export function buildSnowAlpsWorld(): BuiltWorld {
       gondolaPivot.rotation.z = Math.sin(elapsed * 1.8) * 0.12;
       clouds.update(dt);
       smoke.update(elapsed);
+      eagles.update(elapsed);
       const posAttr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < snowCount; i++) {
         let y = posAttr.getY(i) - dt * 0.95;

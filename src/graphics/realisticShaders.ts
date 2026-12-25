@@ -25,13 +25,16 @@ export interface TerrainShaderOptions {
   causticsMaxY?: number;
   /** Tint color of the underwater caustic light web. */
   causticsColor?: number;
+  /** Soft drifting cloud shadow strength across outdoor landscapes (0 = off, 0.16 = gentle). */
+  cloudShadows?: number;
 }
 
 /**
  * Upgrades any Three.js MeshStandardMaterial / MeshPhysicalMaterial terrain with:
  * 1) World-space slope-based stratified rock cliffs (eliminates stretched grass on steep walls)
  * 2) Physically darker & glossy wet shoreline band near water level
- * 3) Animated dual-layer underwater & shallow-water sunlight caustics
+ * 3) Gently drifting open-world cloud shadows across sunlit terrain
+ * 4) Animated dual-layer underwater & shallow-water sunlight caustics
  */
 export function enhanceTerrainMaterial(
   mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
@@ -43,14 +46,16 @@ export function enhanceTerrainMaterial(
   const wetLevel = opts.wetLevel ?? -999;
   const causticsStrength = opts.causticsStrength ?? 0;
   const causticsMaxY = opts.causticsMaxY ?? 0.25;
+  const cloudShadows = opts.cloudShadows ?? 0.16;
 
   const cacheKey = [
-    'terrain-pbr-v1',
+    'terrain-pbr-v2',
     cliffCol.getHexString(),
     cliffStrength.toFixed(2),
     wetLevel.toFixed(2),
     causticsStrength.toFixed(2),
     causticsMaxY.toFixed(2),
+    cloudShadows.toFixed(2),
   ].join('|');
 
   mat.customProgramCacheKey = () => cacheKey;
@@ -63,6 +68,7 @@ export function enhanceTerrainMaterial(
     shader.uniforms.uCausticsStrength = { value: causticsStrength };
     shader.uniforms.uCausticsMaxY = { value: causticsMaxY };
     shader.uniforms.uCausticsColor = { value: causticsCol };
+    shader.uniforms.uCloudShadows = { value: cloudShadows };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -90,6 +96,7 @@ uniform float uWetLevel;
 uniform float uCausticsStrength;
 uniform float uCausticsMaxY;
 uniform vec3 uCausticsColor;
+uniform float uCloudShadows;
 varying vec3 vTerrainWPos;
 varying vec3 vTerrainWNorm;
 
@@ -119,6 +126,14 @@ float terrainCausticPattern(vec2 p, float t) {
   if (uWetLevel > -500.0) {
     float wetBand = 1.0 - smoothstep(uWetLevel - 0.18, uWetLevel + 0.26, vTerrainWPos.y);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.58, wetBand * 0.82);
+  }
+
+  // 3) Gently drifting open-world cloud shadows gliding across landscapes
+  if (uCloudShadows > 0.001) {
+    vec2 cp = vTerrainWPos.xz * 0.095 + vec2(uTime * 0.055, uTime * 0.028);
+    float cWave = sin(cp.x + sin(cp.y * 0.85)) * 0.5 + cos(cp.y * 1.1 - cp.x * 0.55) * 0.5;
+    float cMask = smoothstep(0.28, 0.88, cWave * 0.5 + 0.5);
+    diffuseColor.rgb *= (1.0 - cMask * uCloudShadows);
   }
 }`,
       )

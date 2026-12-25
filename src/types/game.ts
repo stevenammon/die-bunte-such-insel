@@ -29,6 +29,7 @@ export interface AudioSettings {
   voiceVol: number;
   sfxVol: number;
   profiSoundHints: boolean;
+  tiltShiftEnabled?: boolean;
 }
 
 export interface BonusTarget {

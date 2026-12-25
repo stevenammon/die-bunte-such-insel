@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import pbrScanManifestData from '../../public/textures/manifest.json';
 
 /**
- * Deterministic procedural PBR texture generator (Albedo + Normal + Roughness)
- * built on offscreen HTML5 canvases so the app renders realistic surface grain,
- * stone masonry, wood fibers, sand ripples, snow sparkles, bark, brushed metal,
- * and animated ocean wave normals with zero external network dependencies.
+ * Photorealistic PBR texture manager (Albedo + Normal + Roughness):
+ * Starts immediately with deterministic procedural PBR canvases (zero flash,
+ * headless-safe), then seamlessly upgrades primary surfaces (grass, sand, cobble,
+ * stone, rock, wood, bark, snow) in-place with genuine CC0 Poly Haven photogrammetry
+ * scans for real-world micro-detail across all 9 worlds.
  */
 
 export interface PbrTextureSet {
@@ -13,7 +15,18 @@ export interface PbrTextureSet {
   roughnessMap: THREE.CanvasTexture;
 }
 
+interface ScanManifestEntry {
+  map?: string;
+  normalMap?: string;
+  roughnessMap?: string;
+}
+
+const EMBEDDED_SCAN_MANIFEST = pbrScanManifestData as Partial<
+  Record<string, ScanManifestEntry>
+>;
+
 const textureSetCache = new Map<string, PbrTextureSet>();
+const scanImageCache = new Map<string, Promise<HTMLImageElement | null>>();
 let cachedWaterNormals: THREE.CanvasTexture | null = null;
 let cachedCloudTex: THREE.CanvasTexture | null = null;
 
@@ -412,6 +425,54 @@ const SURFACE_SPECS: Record<PbrSurfaceKind, SurfaceSpec> = {
   },
 };
 
+function loadScanImage(url: string): Promise<HTMLImageElement | null> {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') {
+    return Promise.resolve(null);
+  }
+  const existing = scanImageCache.get(url);
+  if (existing) return existing;
+
+  const p = new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  scanImageCache.set(url, p);
+  return p;
+}
+
+function upgradeCanvasWithScan(
+  canvas: HTMLCanvasElement,
+  tex: THREE.CanvasTexture,
+  url: string | undefined,
+  isAlbedo: boolean,
+  kind: PbrSurfaceKind,
+): void {
+  if (!url) return;
+  void loadScanImage(url).then((img) => {
+    if (!img) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.save();
+    if (isAlbedo) {
+      // Gently lift dark photogrammetry scans so Three.js tint & vertex colors stay vibrant
+      const bright =
+        kind === 'wood' || kind === 'bark'
+          ? 1.55
+          : kind === 'grass' || kind === 'rock' || kind === 'cobble'
+            ? 1.32
+            : 1.15;
+      ctx.filter = `brightness(${bright}) contrast(1.06)`;
+    }
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    tex.needsUpdate = true;
+  });
+}
+
 export function getPbrTextureSet(
   kind: PbrSurfaceKind,
   repeatOverride?: [number, number],
@@ -472,6 +533,15 @@ export function getPbrTextureSet(
     normalMap: configureTexture(normalCanvas, rep[0], rep[1], false),
     roughnessMap: configureTexture(roughCanvas, rep[0], rep[1], false),
   };
+
+  // Seamlessly swap in real CC0 Poly Haven photogrammetry scans when configured!
+  const scan = EMBEDDED_SCAN_MANIFEST[kind];
+  if (scan) {
+    upgradeCanvasWithScan(albedoCanvas, set.map, scan.map, true, kind);
+    upgradeCanvasWithScan(normalCanvas, set.normalMap, scan.normalMap, false, kind);
+    upgradeCanvasWithScan(roughCanvas, set.roughnessMap, scan.roughnessMap, false, kind);
+  }
+
   textureSetCache.set(key, set);
   return set;
 }

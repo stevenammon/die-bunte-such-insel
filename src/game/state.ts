@@ -14,6 +14,7 @@ const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   voiceVol: 1.0,
   sfxVol: 1.0,
   profiSoundHints: true,
+  tiltShiftEnabled: true,
 };
 
 interface StoredProgress {

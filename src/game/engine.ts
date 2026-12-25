@@ -4,6 +4,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {
   createDeepSpaceNebulaDome,
@@ -17,6 +19,10 @@ import {
   createCinematicGradingPass,
   type AmbientParticleField,
 } from '../graphics/cinematicPost';
+import {
+  createGoldenSunShafts,
+  type SunShaftController,
+} from '../graphics/livingDetails';
 import {
   createContactShadowMesh,
   updateRealisticShaders,
@@ -149,10 +155,14 @@ export class GameEngine {
   private composer: EffectComposer | null = null;
   private gtaoPass: GTAOPass | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  private gradingPass: ShaderPass | null = null;
+  private smaaPass: SMAAPass | null = null;
+  private tiltShiftEnabled = true;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private skyMesh: THREE.Object3D | null = null;
   private nightStars: THREE.Points | null = null;
   private ambientParticles: AmbientParticleField | null = null;
+  private sunShafts: SunShaftController | null = null;
 
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly sunLight: THREE.DirectionalLight;
@@ -192,9 +202,12 @@ export class GameEngine {
   private readonly handleResize = (): void => {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const pr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.cameraRig.resize(w, h);
     if (this.composer) {
+      this.composer.setPixelRatio(pr);
       this.composer.setSize(w, h);
     }
     if (this.gtaoPass) {
@@ -202,6 +215,15 @@ export class GameEngine {
     }
     if (this.bloomPass) {
       this.bloomPass.setSize(w, h);
+    }
+    if (this.gradingPass) {
+      this.gradingPass.uniforms.uTexelSize.value.set(
+        1 / Math.max(1, w),
+        1 / Math.max(1, h),
+      );
+    }
+    if (this.smaaPass) {
+      this.smaaPass.setSize(Math.round(w * pr), Math.round(h * pr));
     }
   };
 
@@ -239,15 +261,18 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xfff1dc, 2.75);
     this.sunLight.position.set(16, 22, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    // Ultra-crisp 4K shadow maps on desktop viewports, smooth 2K on mobile/tablet
+    const isDesktop = width >= 900 && !('ontouchstart' in window);
+    const shadowRes = isDesktop ? 4096 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 62;
     this.sunLight.shadow.camera.left = -11.4;
     this.sunLight.shadow.camera.right = 11.4;
     this.sunLight.shadow.camera.top = 11.4;
     this.sunLight.shadow.camera.bottom = -11.4;
-    this.sunLight.shadow.bias = -0.00028;
-    this.sunLight.shadow.normalBias = 0.024;
+    this.sunLight.shadow.bias = -0.00024;
+    this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
 
     this.fillLight = new THREE.DirectionalLight(0x9ec5e8, 0.52);
@@ -325,8 +350,18 @@ export class GameEngine {
 
   private initPostProcessing(width: number, height: number): void {
     try {
-      const composer = new EffectComposer(this.renderer);
-      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      const pr = Math.min(window.devicePixelRatio || 1, 2);
+      // WebGL2 4x Hardware MSAA HalfFloat render target so edges stay razor-sharp even with post-processing!
+      const rt = new THREE.WebGLRenderTarget(
+        Math.round(width * pr),
+        Math.round(height * pr),
+        {
+          type: THREE.HalfFloatType,
+          samples: 4,
+        },
+      );
+      const composer = new EffectComposer(this.renderer, rt);
+      composer.setPixelRatio(pr);
       composer.setSize(width, height);
 
       const renderPass = new RenderPass(this.scene, this.cameraRig.camera);
@@ -339,12 +374,12 @@ export class GameEngine {
         height,
       );
       gtaoPass.output = GTAOPass.OUTPUT.Default;
-      gtaoPass.blendIntensity = 0.62;
+      gtaoPass.blendIntensity = 0.66;
       gtaoPass.updateGtaoMaterial({
-        radius: 0.48,
-        distanceExponent: 1.75,
-        thickness: 1.1,
-        samples: 8,
+        radius: 0.52,
+        distanceExponent: 1.7,
+        thickness: 1.15,
+        samples: 12,
         scale: 1.0,
       });
       gtaoPass.updatePdMaterial({
@@ -353,31 +388,49 @@ export class GameEngine {
         normalPhi: 3,
         radius: 4,
         rings: 2,
-        samples: 6,
+        samples: 8,
       });
       composer.addPass(gtaoPass);
 
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(width, height),
-        0.2,
+        0.22,
         0.42,
-        0.95,
+        0.92,
       );
       composer.addPass(bloomPass);
 
       const outputPass = new OutputPass();
       composer.addPass(outputPass);
 
-      const gradingPass = createCinematicGradingPass();
+      const gradingPass = createCinematicGradingPass(width, height);
+      gradingPass.uniforms.uTiltShift.value = this.tiltShiftEnabled ? 1.0 : 0.0;
       composer.addPass(gradingPass);
+
+      const smaaPass = new SMAAPass(
+        Math.round(width * pr),
+        Math.round(height * pr),
+      );
+      composer.addPass(smaaPass);
 
       this.composer = composer;
       this.gtaoPass = gtaoPass;
       this.bloomPass = bloomPass;
+      this.gradingPass = gradingPass;
+      this.smaaPass = smaaPass;
     } catch {
       this.composer = null;
       this.gtaoPass = null;
       this.bloomPass = null;
+      this.gradingPass = null;
+      this.smaaPass = null;
+    }
+  }
+
+  setTiltShiftEnabled(enabled: boolean): void {
+    this.tiltShiftEnabled = enabled;
+    if (this.gradingPass) {
+      this.gradingPass.uniforms.uTiltShift.value = enabled ? 1.0 : 0.0;
     }
   }
 
@@ -548,6 +601,11 @@ export class GameEngine {
       this.ambientParticles.dispose();
       this.ambientParticles = null;
     }
+    if (this.sunShafts) {
+      this.scene.remove(this.sunShafts.group);
+      this.sunShafts.dispose();
+      this.sunShafts = null;
+    }
     this.scene.remove(this.targetGroup);
     this.targetGroup = new THREE.Group();
     this.targetGroup.name = 'hidden-targets';
@@ -567,6 +625,11 @@ export class GameEngine {
 
     this.ambientParticles = createAmbientWorldParticles(config.id);
     this.scene.add(this.ambientParticles.points);
+
+    this.sunShafts = createGoldenSunShafts(config.id);
+    if (this.sunShafts) {
+      this.scene.add(this.sunShafts.group);
+    }
 
     this.applyWorldAtmosphere(config, timeOfDay, seq);
 
@@ -953,6 +1016,9 @@ export class GameEngine {
       }
       if (this.ambientParticles) {
         this.ambientParticles.update(elapsed, dt, this.currentTimeOfDay);
+      }
+      if (this.sunShafts) {
+        this.sunShafts.update(elapsed, this.currentTimeOfDay);
       }
 
       this.updateHideouts(elapsed, dt);

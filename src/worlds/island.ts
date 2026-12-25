@@ -5,6 +5,10 @@ import {
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
 import {
+  createAnimatedSurfWaves,
+  createMeadowButterflies,
+} from '../graphics/livingDetails';
+import {
   createChimneySmoke,
   createCirclingSeagulls,
   createCoastalFoamRing,
@@ -543,8 +547,14 @@ export function buildIslandWorld(): BuiltWorld {
   const foam = createCoastalFoamRing(islandRadius, 1.2, -0.055);
   b.group.add(foam.mesh);
 
+  const surfWaves = createAnimatedSurfWaves(islandRadius);
+  b.group.add(surfWaves.group);
+
   const gulls = createCirclingSeagulls(4, 7.6, 6.2);
   b.group.add(gulls.group);
+
+  const butterflies = createMeadowButterflies(5, getGroundY);
+  b.group.add(butterflies.group);
 
   // Chimney top world coords (rotated around house center)
   const smokeOrigin = new THREE.Vector3(hx + 0.45, getGroundY(hx, hz) + 3.05, hz - 0.55);
@@ -564,7 +574,9 @@ export function buildIslandWorld(): BuiltWorld {
       clouds.update(dt);
       grassTufts.update(elapsed);
       foam.update(elapsed);
+      surfWaves.update(elapsed);
       gulls.update(elapsed);
+      butterflies.update(elapsed);
       smoke.update(elapsed);
     },
   };

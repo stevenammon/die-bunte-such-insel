@@ -4,6 +4,7 @@ import {
   createWispyCloudLayer,
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
+import { createAnimatedSurfWaves } from '../graphics/livingDetails';
 import {
   createCirclingSeagulls,
   createCoastalFoamRing,
@@ -30,6 +31,7 @@ import {
   createWoodenPerchPost,
   WorldSceneBuilder,
 } from './shared/helpers';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 import {
   glassMat,
   glowMat,
@@ -331,6 +333,7 @@ export function buildPirateBayWorld(): BuiltWorld {
 
   ship.position.set(-7.6, -0.05, 5.2);
   ship.rotation.y = 0.72;
+  upgradePropWithScannedGltf('pirate_ship', ship, 7.6, Math.PI * 0.5, -0.35);
   b.addDecorOnly(ship);
 
   // Weathered wooden dock with water pilings & rope-wrapped bollards
@@ -556,6 +559,9 @@ export function buildPirateBayWorld(): BuiltWorld {
   const foam = createCoastalFoamRing(islandRadius, 2.7, -0.055);
   b.group.add(foam.mesh);
 
+  const surfWaves = createAnimatedSurfWaves(islandRadius);
+  b.group.add(surfWaves.group);
+
   const gulls = createCirclingSeagulls(4, 7.8, 6.4);
   b.group.add(gulls.group);
 
@@ -574,6 +580,7 @@ export function buildPirateBayWorld(): BuiltWorld {
       clouds.update(dt);
       grassTufts.update(elapsed);
       foam.update(elapsed);
+      surfWaves.update(elapsed);
       gulls.update(elapsed);
     },
   };

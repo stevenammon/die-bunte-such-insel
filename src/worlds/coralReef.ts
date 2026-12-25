@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createGlidingMantaRay } from '../graphics/livingDetails';
 import { createInstancedPebbles } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import { createStoneWallSegment, createWoodenCrateStack } from './shared/clutterProps';
@@ -277,6 +278,9 @@ export function buildCoralReefWorld(): BuiltWorld {
     }),
   );
 
+  const manta = createGlidingMantaRay();
+  b.group.add(manta.group);
+
   return {
     id: 'reef',
     group: b.group,
@@ -287,6 +291,7 @@ export function buildCoralReefWorld(): BuiltWorld {
     update: (elapsed, dt) => {
       schoolPivot.rotation.y = elapsed * 0.36;
       schoolPivot.position.y = 3.4 + Math.sin(elapsed * 1.4) * 0.25;
+      manta.update(elapsed);
       const posAttr = bubbleGeo.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < bubbleCount; i++) {
         let y = posAttr.getY(i) + dt * 0.85;

@@ -8,6 +8,7 @@ import {
 } from '../../graphics/realisticShaders';
 import type { WorldObstacle } from '../../types/game';
 import { metalMat, pbrSurfaceMat } from './materials';
+import { upgradePropWithScannedGltf } from './propAssets';
 
 export class WorldSceneBuilder {
   readonly group = new THREE.Group();
@@ -429,12 +430,12 @@ export function createWideLandscapeTerrain(opts: WideLandscapeOptions): {
 
   const defaultShader: TerrainShaderOptions =
     mode === 'alpine_peaks'
-      ? { cliffColor: 0x5c6674, cliffStrength: 0.92 }
+      ? { cliffColor: 0x5c6674, cliffStrength: 0.92, cloudShadows: 0.14 }
       : mode === 'castle_hills'
-        ? { cliffColor: 0x636058, cliffStrength: 0.72, wetLevel: 0.16, causticsStrength: 0.22, causticsMaxY: 0.04 }
+        ? { cliffColor: 0x636058, cliffStrength: 0.72, wetLevel: 0.16, causticsStrength: 0.22, causticsMaxY: 0.04, cloudShadows: 0.16 }
         : mode === 'forest_valley'
-          ? { cliffColor: 0x5c584e, cliffStrength: 0.68 }
-          : { cliffColor: 0x6f7580, cliffStrength: 0.45 };
+          ? { cliffColor: 0x5c584e, cliffStrength: 0.68, cloudShadows: 0.17 }
+          : { cliffColor: 0x6f7580, cliffStrength: 0.45, cloudShadows: 0 };
 
   enhanceTerrainMaterial(mat, { ...defaultShader, ...opts.shader });
 
@@ -1029,6 +1030,7 @@ export function createBarrel(scale = 1): THREE.Group {
     g.add(band);
   }
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf('oak_barrel', g, 0.82, 0.35, 0);
   return g;
 }
 
@@ -1174,6 +1176,7 @@ export function createCoastalCliffCluster(
 
   g.add(r1, r2, r3);
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf('granite_boulder', g, 2.85, 0.6, -0.45);
   return g;
 }
 

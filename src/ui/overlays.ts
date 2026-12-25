@@ -37,6 +37,9 @@ export class OverlaysController {
   private readonly chkProfiSound = document.getElementById(
     'chk-profi-sound',
   ) as HTMLInputElement | null;
+  private readonly chkTiltShift = document.getElementById(
+    'chk-tilt-shift',
+  ) as HTMLInputElement | null;
 
   private readonly levels: readonly WorldConfig[];
   private readonly actions: OverlayActions;
@@ -92,6 +95,11 @@ export class OverlaysController {
     this.chkProfiSound?.addEventListener('change', () => {
       this.actions.onAudioSettingsChange({
         profiSoundHints: Boolean(this.chkProfiSound?.checked),
+      });
+    });
+    this.chkTiltShift?.addEventListener('change', () => {
+      this.actions.onAudioSettingsChange({
+        tiltShiftEnabled: Boolean(this.chkTiltShift?.checked),
       });
     });
 
@@ -219,6 +227,9 @@ export class OverlaysController {
     if (this.volSfxVal) this.volSfxVal.textContent = `${sPct}%`;
     if (this.chkProfiSound) {
       this.chkProfiSound.checked = snapshot.audioSettings.profiSoundHints;
+    }
+    if (this.chkTiltShift) {
+      this.chkTiltShift.checked = snapshot.audioSettings.tiltShiftEnabled !== false;
     }
 
     if (this.winText) {
