@@ -182,6 +182,355 @@ export function createOrganicIslandTerrain(opts: OrganicTerrainOptions): {
   return { mesh, getGroundY };
 }
 
+export type WideLandscapeMode =
+  | 'forest_valley'
+  | 'alpine_peaks'
+  | 'castle_hills'
+  | 'lunar_plains';
+
+export interface WideLandscapeOptions {
+  mode: WideLandscapeMode;
+  playRadius: number;
+  surface: PbrSurfaceKind;
+  innerColor: number;
+  midColor: number;
+  outerColor: number;
+  peakColor?: number;
+  hillAmp?: number;
+  seed?: number;
+  span?: number;
+  repeat?: [number, number];
+}
+
+/**
+ * Generates an expansive, seamless full-horizon 3D landscape mesh (no floating island!)
+ * that keeps the central search area comfortable and unobstructed while rising into
+ * surrounding valleys, alpine mountain peaks, green countryside hills, or lunar craters.
+ */
+export function createWideLandscapeTerrain(opts: WideLandscapeOptions): {
+  mesh: THREE.Mesh;
+  getGroundY: (x: number, z: number) => number;
+} {
+  const {
+    mode,
+    playRadius,
+    surface,
+    innerColor,
+    midColor,
+    outerColor,
+    peakColor = outerColor,
+    hillAmp = 0.22,
+    seed = 1.0,
+    span = 122,
+    repeat = [28, 28],
+  } = opts;
+
+  // Deterministic lunar craters for lunar_plains mode
+  const craters: [number, number, number, number][] = [
+    [-16, -13, 5.2, 1.35],
+    [18, -14, 6.4, 1.65],
+    [15, 16, 4.8, 1.2],
+    [-19, 15, 5.8, 1.45],
+    [0, -24, 7.6, 1.9],
+    [-28, -2, 6.8, 1.7],
+    [29, 3, 7.2, 1.85],
+    [5, 27, 6.2, 1.5],
+    [-12, 28, 5.0, 1.25],
+    [24, -27, 8.2, 2.0],
+    [-26, -24, 7.5, 1.8],
+  ];
+
+  const smoothstep = (e0: number, e1: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - e0) / Math.max(0.0001, e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+
+  const getGroundY = (x: number, z: number): number => {
+    const r = Math.hypot(x, z);
+    const angle = Math.atan2(z, x);
+
+    // Gentle organic micro-relief inside the central search zone
+    const coreRelief =
+      (Math.sin(x * 0.42 + seed) * Math.cos(z * 0.39 - seed * 0.7) * 0.65 +
+        Math.sin((x + z) * 0.26 + seed * 2) * 0.35) *
+      hillAmp;
+
+    const baseCenter = 0.56 + coreRelief * (1 - smoothstep(0, playRadius * 1.4, r) * 0.35);
+
+    if (mode === 'forest_valley') {
+      // Wide mossy woodland clearing gently sloping up into misty surrounding forest hills
+      const outerT = smoothstep(playRadius + 2.5, 42, r);
+      const rollingHills =
+        (Math.sin(x * 0.11 + seed) * Math.cos(z * 0.1 - seed) * 0.55 +
+          Math.sin(angle * 4 + seed) * 0.45 +
+          0.95) *
+        outerT *
+        6.2;
+      const farRise = smoothstep(26, 56, r) * 4.5;
+      return baseCenter + rollingHills + farRise;
+    }
+
+    if (mode === 'alpine_peaks') {
+      // High alpine snowy valley encircled by dramatic 360-degree jagged mountain peaks!
+      const foothill = smoothstep(playRadius + 3.0, 26, r) * 2.2;
+      const mountainBand = smoothstep(19.5, 46, r);
+      // Ridged multifractal-like peaks around the valley horizon
+      const ridge1 = 1 - Math.abs(Math.sin(x * 0.085 + z * 0.065 + seed));
+      const ridge2 = 1 - Math.abs(Math.cos(x * 0.055 - z * 0.092 - seed * 1.3));
+      const angularPeaks = 0.68 + 0.32 * Math.sin(angle * 7 + seed * 1.6);
+      const peakHeight =
+        Math.pow(ridge1 * 0.58 + ridge2 * 0.42, 1.85) * 19.5 * angularPeaks * mountainBand;
+      // Keep a scenic lower valley pass slightly open in front (+Z) so camera never feels boxed in
+      const passFactor = 1 - 0.32 * Math.exp(-Math.pow((x / 18), 2)) * smoothstep(8, 28, z);
+      return baseCenter + (foothill + peakHeight) * passFactor;
+    }
+
+    if (mode === 'castle_hills') {
+      // Castle stands on a gentle green hill encircled by a real narrow moat (r = 7.6..10.8),
+      // then opens out into sweeping green countryside meadows & rolling hills to the horizon!
+      const moatDist = Math.abs(r - 9.2);
+      let moatDip = 0;
+      if (moatDist < 1.85) {
+        const k = 1 - moatDist / 1.85;
+        moatDip = -1.22 * (k * k * (3 - 2 * k));
+      }
+      // Gentle green countryside hills beyond the outer moat bank
+      const outerLand = smoothstep(11.4, 48, r);
+      const hills =
+        (Math.sin(x * 0.08 + seed) * Math.cos(z * 0.075 - seed * 0.8) * 0.55 +
+          Math.sin(angle * 3 - seed) * 0.35 +
+          0.75) *
+        outerLand *
+        5.8;
+      // Keep the winding village road corridor (+Z) gently sloped
+      const roadFlat =
+        1 - 0.55 * Math.exp(-Math.pow((x - Math.sin(z * 0.09) * 2.2) / 3.4, 2)) * smoothstep(9, 18, z);
+      return baseCenter + moatDip + hills * roadFlat;
+    }
+
+    // 'lunar_plains': Vast dusty lunar mare with sculpted impact craters & distant crater rims
+    let y = 0.5 + coreRelief * 0.85;
+    const outerRise =
+      smoothstep(14, 52, r) *
+      (2.4 +
+        Math.sin(angle * 5 + seed) * 1.4 +
+        Math.cos(x * 0.08 - z * 0.07) * 1.9);
+    y += outerRise;
+
+    for (const [cx, cz, cr, depth] of craters) {
+      const d = Math.hypot(x - cx, z - cz) / cr;
+      if (d < 1.45) {
+        if (d < 0.85) {
+          // Concave crater bowl
+          const bowl = 1 - (d / 0.85) * (d / 0.85);
+          y -= bowl * depth * 0.78;
+        }
+        // Raised ejecta rim peaking around d = 1.0
+        const rim = Math.exp(-Math.pow((d - 1.0) / 0.22, 2));
+        y += rim * depth * 0.62;
+      }
+    }
+    return y;
+  };
+
+  const segs = 124;
+  const geo = new THREE.PlaneGeometry(span, span, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const cInner = new THREE.Color(innerColor);
+  const cMid = new THREE.Color(midColor);
+  const cOuter = new THREE.Color(outerColor);
+  const cPeak = new THREE.Color(peakColor);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = getGroundY(x, z);
+    pos.setY(i, y);
+
+    const r = Math.hypot(x, z);
+    const micro = 0.94 + 0.09 * Math.sin(x * 0.55 + z * 0.48);
+
+    if (mode === 'alpine_peaks') {
+      if (y > 9.5) {
+        // High glacial snow ridges
+        const k = smoothstep(9.5, 14.5, y);
+        tmp.copy(cMid).lerp(cPeak, k);
+      } else if (y > 3.2 && r > 18) {
+        // Exposed rocky alpine cliffs on steep mid-slopes
+        const k = smoothstep(3.2, 7.8, y);
+        tmp.copy(cInner).lerp(cMid, k * 0.85);
+      } else {
+        tmp.copy(cInner).lerp(cOuter, smoothstep(playRadius, 28, r) * 0.35);
+      }
+      tmp.multiplyScalar(micro);
+    } else if (mode === 'castle_hills') {
+      if (y < 0.08) {
+        // Wet stone/earth moat bank
+        tmp.setHex(0x4b524a);
+      } else {
+        const roadDist = Math.abs(x - Math.sin(z * 0.09) * 2.2);
+        if (z > 10.2 && roadDist < 1.9) {
+          // Packed dirt village road leading away from the drawbridge
+          const roadBlend = 1 - smoothstep(0.95, 1.9, roadDist);
+          tmp.copy(cInner).lerp(new THREE.Color(0xa69476), roadBlend * 0.82);
+        } else {
+          const outer = smoothstep(playRadius, 40, r);
+          const fieldPatch = 0.5 + 0.5 * Math.sin(x * 0.14 + z * 0.11);
+          tmp.copy(cInner).lerp(cMid, outer * fieldPatch * 0.65).lerp(cOuter, outer * 0.45);
+        }
+        tmp.multiplyScalar(micro);
+      }
+    } else if (mode === 'forest_valley') {
+      const outer = smoothstep(playRadius * 0.9, 36, r);
+      tmp.copy(cInner).lerp(cMid, outer * 0.6).lerp(cOuter, smoothstep(18, 48, r) * 0.7);
+      tmp.multiplyScalar(micro);
+    } else {
+      // Lunar regolith shading: darker crater floors, brighter powdery rims
+      const outer = smoothstep(playRadius, 46, r);
+      const elevTint = smoothstep(0.2, 4.5, y);
+      tmp.copy(cInner).lerp(cMid, outer * 0.55).lerp(cOuter, elevTint * 0.45);
+      tmp.multiplyScalar(0.92 + 0.12 * Math.sin(x * 0.35 - z * 0.3));
+    }
+
+    colors[i * 3] = tmp.r;
+    colors[i * 3 + 1] = tmp.g;
+    colors[i * 3 + 2] = tmp.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = pbrSurfaceMat(surface, {
+    tint: 0xffffff,
+    repeat,
+    normalScale: 1.2,
+    roughness: mode === 'alpine_peaks' ? 0.82 : 0.96,
+  });
+  mat.vertexColors = true;
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return { mesh, getGroundY };
+}
+
+export interface DistantTreeRingOptions {
+  count: number;
+  minRadius: number;
+  maxRadius: number;
+  getGroundY: (x: number, z: number) => number;
+  style: 'pine' | 'oak' | 'snow_pine';
+  foliageColorA: number;
+  foliageColorB: number;
+  seed?: number;
+  /** Optional filter to keep roads or scenic passes clear */
+  filter?: (x: number, z: number) => boolean;
+}
+
+/**
+ * High-performance InstancedMesh distant woodland backdrop framing valley & countryside
+ * worlds out to the horizon without impacting frame rate or camera sightlines.
+ */
+export function createDistantTreeRing(opts: DistantTreeRingOptions): THREE.Group {
+  const {
+    count,
+    minRadius,
+    maxRadius,
+    getGroundY,
+    style,
+    foliageColorA,
+    foliageColorB,
+    seed = 42,
+    filter,
+  } = opts;
+
+  const group = new THREE.Group();
+  group.name = 'distant-forest-ring';
+
+  let s = (seed * 9301 + 49297) >>> 0;
+  const rand = () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+
+  const placements: { x: number; y: number; z: number; scale: number; rot: number; tint: number }[] = [];
+  let attempts = 0;
+  while (placements.length < count && attempts < count * 6) {
+    attempts += 1;
+    const ang = rand() * Math.PI * 2;
+    const u = rand();
+    const r = minRadius + Math.sqrt(u) * (maxRadius - minRadius);
+    const x = Math.cos(ang) * r;
+    const z = Math.sin(ang) * r;
+    if (filter && !filter(x, z)) continue;
+
+    const y = getGroundY(x, z);
+    if (y < 0.2) continue;
+
+    // Keep nearer trees shorter so orbiting camera always has clean sightlines into the search area!
+    const distScale = THREE.MathUtils.lerp(0.95, 2.05, (r - minRadius) / Math.max(1, maxRadius - minRadius));
+    const scale = distScale * (0.82 + rand() * 0.42);
+    placements.push({ x, y, z, scale, rot: rand() * Math.PI * 2, tint: rand() });
+  }
+
+  if (placements.length === 0) return group;
+
+  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.2, 1.35, 7);
+  trunkGeo.translate(0, 0.67, 0);
+  const trunkMat = pbrSurfaceMat('bark', { tint: 0x6b4c33, roughness: 0.94 });
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, placements.length);
+
+  const canopyGeo =
+    style === 'oak'
+      ? new THREE.DodecahedronGeometry(1.15, 1)
+      : new THREE.ConeGeometry(1.08, 3.1, 8);
+  canopyGeo.translate(0, style === 'oak' ? 2.05 : 2.35, 0);
+  const canopyMat = pbrSurfaceMat('foliage', { tint: 0xffffff, roughness: 0.88 });
+  const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, placements.length);
+
+  let snowCaps: THREE.InstancedMesh | null = null;
+  if (style === 'snow_pine') {
+    const capGeo = new THREE.ConeGeometry(0.84, 1.55, 8);
+    capGeo.translate(0, 3.18, 0);
+    const capMat = pbrSurfaceMat('snow', { tint: 0xf0f6fc, roughness: 0.68 });
+    snowCaps = new THREE.InstancedMesh(capGeo, capMat, placements.length);
+  }
+
+  const dummy = new THREE.Object3D();
+  const cA = new THREE.Color(foliageColorA);
+  const cB = new THREE.Color(foliageColorB);
+  const tmpColor = new THREE.Color();
+
+  placements.forEach((p, i) => {
+    dummy.position.set(p.x, p.y - 0.12, p.z);
+    dummy.rotation.set(0, p.rot, 0);
+    dummy.scale.set(p.scale, p.scale * (0.92 + p.tint * 0.24), p.scale);
+    dummy.updateMatrix();
+
+    trunks.setMatrixAt(i, dummy.matrix);
+    canopies.setMatrixAt(i, dummy.matrix);
+    snowCaps?.setMatrixAt(i, dummy.matrix);
+
+    tmpColor.copy(cA).lerp(cB, p.tint);
+    canopies.setColorAt(i, tmpColor);
+  });
+
+  trunks.instanceMatrix.needsUpdate = true;
+  canopies.instanceMatrix.needsUpdate = true;
+  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+  if (snowCaps) snowCaps.instanceMatrix.needsUpdate = true;
+
+  trunks.receiveShadow = true;
+  canopies.receiveShadow = true;
+  group.add(trunks, canopies);
+  if (snowCaps) group.add(snowCaps);
+
+  return group;
+}
+
 /**
  * Photorealistic curved palm tree with bark-textured curved trunk and gracefully
  * arching curved palm fronds (zero blocky boxes).

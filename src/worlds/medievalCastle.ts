@@ -5,7 +5,6 @@ import {
   WORLD_SKY_PRESETS,
 } from '../graphics/atmosphere';
 import {
-  createCoastalFoamRing,
   createInstancedBushes,
   createInstancedGrass,
   createInstancedPebbles,
@@ -22,28 +21,30 @@ import {
 } from './shared/clutterProps';
 import {
   createBarrel,
-  createCoastalCliffCluster,
+  createDistantTreeRing,
   createOakTree,
-  createOrganicIslandTerrain,
   createSoftGroundPatch,
+  createWideLandscapeTerrain,
   WorldSceneBuilder,
 } from './shared/helpers';
 import { glowMat, metalMat, pbrSurfaceMat } from './shared/materials';
 
 export function buildMedievalCastleWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
-  const islandRadius = 7.6;
+  const playAreaRadius = 7.6;
 
-  // Rolling green castle meadow sloping into the reflective moat
-  const { mesh: terrain, getGroundY } = createOrganicIslandTerrain({
-    radius: islandRadius,
+  // Full-horizon rolling green countryside with a true carved castle moat & winding village road!
+  const { mesh: terrain, getGroundY } = createWideLandscapeTerrain({
+    mode: 'castle_hills',
+    playRadius: playAreaRadius,
     surface: 'grass',
     innerColor: 0x7c9c60,
-    shoreColor: 0x8e8b7e,
-    wetColor: 0x56554e,
-    hillAmp: 0.18,
+    midColor: 0x94aa5e,
+    outerColor: 0x4c723a,
+    hillAmp: 0.16,
     seed: 7.9,
-    repeat: [9, 9],
+    span: 124,
+    repeat: [26, 26],
   });
   b.addGround(terrain);
 
@@ -53,7 +54,8 @@ export function buildMedievalCastleWorld(): BuiltWorld {
     THREE.MathUtils.degToRad(90 - preset.elevation),
     THREE.MathUtils.degToRad(preset.azimuth),
   );
-  const moat = createPhotorealWater(65, 0x104c68, sunDir, -0.09);
+  // Bounded reflective moat water (radius 11.4 fills only the carved moat ring between r=7.6 and r=10.8!)
+  const moat = createPhotorealWater(11.4, 0x14536e, sunDir, -0.05);
   b.addGround(moat.mesh);
 
   // Soft-feathered cobblestone courtyard melting seamlessly into castle meadow
@@ -69,22 +71,22 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   });
   b.addGround(courtyard);
 
-  // Heavy Timber Drawbridge over the moat with iron chains & timber side beams
+  // Heavy Timber Drawbridge spanning the moat from castle courtyard to the mainland village road
   const timber = pbrSurfaceMat('wood', { tint: 0x755236, normalScale: 1.5 });
   const ironMat = metalMat(0x2a3038, 0.4);
   const drawbridge = new THREE.Group();
-  drawbridge.add(new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 3.25), timber));
+  drawbridge.add(new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.16, 4.4), timber));
   for (const s of [-1, 1]) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 3.3), timber);
-    beam.position.set(s * 1.05, 0.08, 0);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 4.45), timber);
+    beam.position.set(s * 1.08, 0.09, 0);
     drawbridge.add(beam);
     // Iron drawbridge chain slanting up toward gatehouse
-    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), ironMat);
-    chain.position.set(s * 0.98, 0.92, -0.75);
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.3, 6), ironMat);
+    chain.position.set(s * 1.0, 0.96, -1.25);
     chain.rotation.x = 0.62;
     drawbridge.add(chain);
   }
-  drawbridge.position.set(0, 0.34, 7.2);
+  drawbridge.position.set(0, 0.42, 9.15);
   b.addDecorOnly(drawbridge);
 
   // Authentic Ashlar Stone Medieval Castle Keep with portcullis, arrow slits & flaming sconces
@@ -303,20 +305,20 @@ export function buildMedievalCastleWorld(): BuiltWorld {
 
   const grassTufts = createInstancedGrass({
     count: 380,
-    maxRadius: islandRadius * 0.85,
+    maxRadius: playAreaRadius * 0.92,
     getGroundY,
     obstacles: b.obstacles,
     baseColor: 0x4b7438,
     tipTint: 0x7c9c50,
     seed: 601,
-    filter: (x, z) => Math.hypot(x, z - 0.5) > 4.65,
+    filter: (x, z) => Math.hypot(x, z - 0.5) > 4.65 && Math.hypot(x, z) < 7.45,
   });
   b.group.add(grassTufts.mesh);
 
   const pebbles = createInstancedPebbles({
     count: 110,
-    minRadius: islandRadius * 0.78,
-    maxRadius: islandRadius * 1.02,
+    minRadius: playAreaRadius * 0.72,
+    maxRadius: playAreaRadius * 0.96,
     getGroundY,
     obstacles: b.obstacles,
     seed: 602,
@@ -326,48 +328,67 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   b.group.add(
     createInstancedBushes({
       count: 24,
-      maxRadius: islandRadius * 0.82,
+      maxRadius: playAreaRadius * 0.88,
       getGroundY,
       obstacles: b.obstacles,
       seed: 603,
-      filter: (x, z) => Math.hypot(x, z - 0.5) > 4.6,
+      filter: (x, z) => Math.hypot(x, z - 0.5) > 4.6 && Math.hypot(x, z) < 7.4,
     }),
   );
   b.group.add(
     createInstancedWildflowers({
       count: 100,
-      maxRadius: islandRadius * 0.82,
+      maxRadius: playAreaRadius * 0.88,
       getGroundY,
       obstacles: b.obstacles,
       seed: 604,
-      filter: (x, z) => Math.hypot(x, z - 0.5) > 4.65,
+      filter: (x, z) => Math.hypot(x, z - 0.5) > 4.65 && Math.hypot(x, z) < 7.4,
     }),
   );
   for (const ang of [0.6, 2.4, -0.8, -2.5]) {
-    const rx = Math.cos(ang) * (islandRadius - 0.25);
-    const rz = Math.sin(ang) * (islandRadius - 0.25);
+    const rx = Math.cos(ang) * (playAreaRadius - 0.15);
+    const rz = Math.sin(ang) * (playAreaRadius - 0.15);
     const reed = createShoreReedCluster(1.0);
     reed.position.set(rx, getGroundY(rx, rz) - 0.05, rz);
     b.addDecorOnly(reed);
   }
-  for (const [cx, cz, s] of [
-    [-9.2, -3.5, 1.15],
-    [9.2, -3.9, 1.0],
-  ] as [number, number, number][]) {
-    const cliff = createCoastalCliffCluster(s, 0x7c8086);
-    cliff.position.set(cx, 0, cz);
-    b.addDecorOnly(cliff);
-  }
 
-  const foam = createCoastalFoamRing(islandRadius, 7.9, -0.065);
-  b.group.add(foam.mesh);
+  // Sweeping green countryside oak & pine woods beyond the moat (keeping the village road clear!)
+  b.group.add(
+    createDistantTreeRing({
+      count: 85,
+      minRadius: 13.5,
+      maxRadius: 42,
+      getGroundY,
+      style: 'oak',
+      foliageColorA: 0x406c34,
+      foliageColorB: 0x628c42,
+      seed: 611,
+      filter: (x, z) =>
+        !(z > 10 && Math.abs(x - Math.sin(z * 0.09) * 2.2) < 3.4),
+    }),
+  );
+  b.group.add(
+    createDistantTreeRing({
+      count: 45,
+      minRadius: 17,
+      maxRadius: 46,
+      getGroundY,
+      style: 'pine',
+      foliageColorA: 0x2c5234,
+      foliageColorB: 0x3e6a3c,
+      seed: 612,
+      filter: (x, z) =>
+        !(z > 10 && Math.abs(x - Math.sin(z * 0.09) * 2.2) < 3.6),
+    }),
+  );
 
   return {
     id: 'castle',
     group: b.group,
     obstacles: b.obstacles,
     anchors: b.anchors,
-    playRadius: islandRadius - 0.55,
+    playRadius: playAreaRadius - 0.55,
     getGroundY,
     update: (elapsed, dt) => {
       flags.forEach((f, idx) => {
@@ -376,7 +397,6 @@ export function buildMedievalCastleWorld(): BuiltWorld {
       moat.update(dt);
       clouds.update(dt);
       grassTufts.update(elapsed);
-      foam.update(elapsed);
     },
   };
 }

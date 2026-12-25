@@ -1,12 +1,7 @@
 import * as THREE from 'three';
-import {
-  createPhotorealWater,
-  createWispyCloudLayer,
-  WORLD_SKY_PRESETS,
-} from '../graphics/atmosphere';
+import { createWispyCloudLayer } from '../graphics/atmosphere';
 import {
   createChimneySmoke,
-  createCoastalFoamRing,
   createInstancedPebbles,
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
@@ -17,10 +12,10 @@ import {
   createWoodshed,
 } from './shared/clutterProps';
 import {
-  createCoastalCliffCluster,
-  createOrganicIslandTerrain,
+  createDistantTreeRing,
   createPineTree,
   createRock,
+  createWideLandscapeTerrain,
   WorldSceneBuilder,
 } from './shared/helpers';
 import {
@@ -33,29 +28,23 @@ import {
 
 export function buildSnowAlpsWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
-  const islandRadius = 7.6;
+  const playAreaRadius = 7.6;
 
-  // Sculpted crystalline snowdrift terrain
-  const { mesh: terrain, getGroundY } = createOrganicIslandTerrain({
-    radius: islandRadius,
+  // Full-horizon high alpine snowy valley ringed by dramatic snow-capped mountain peaks!
+  const { mesh: terrain, getGroundY } = createWideLandscapeTerrain({
+    mode: 'alpine_peaks',
+    playRadius: playAreaRadius,
     surface: 'snow',
-    innerColor: 0xf0f5fb,
-    shoreColor: 0xcbd8e6,
-    wetColor: 0x627386,
-    hillAmp: 0.28,
+    innerColor: 0xf2f7fd,
+    midColor: 0x6e7b8a,
+    outerColor: 0xdce6f2,
+    peakColor: 0xfafdff,
+    hillAmp: 0.24,
     seed: 6.3,
-    repeat: [9, 9],
+    span: 126,
+    repeat: [26, 26],
   });
   b.addGround(terrain);
-
-  const preset = WORLD_SKY_PRESETS.alps;
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(
-    1,
-    THREE.MathUtils.degToRad(90 - preset.elevation),
-    THREE.MathUtils.degToRad(preset.azimuth),
-  );
-  const water = createPhotorealWater(65, 0x0b4c6e, sunDir, -0.1);
-  b.addGround(water.mesh);
 
   // Glossy translucent frozen alpine skating tarn
   const pondX = 3.2;
@@ -290,8 +279,8 @@ export function buildSnowAlpsWorld(): BuiltWorld {
 
   const icyPebbles = createInstancedPebbles({
     count: 115,
-    minRadius: islandRadius * 0.72,
-    maxRadius: islandRadius * 1.02,
+    minRadius: playAreaRadius * 0.72,
+    maxRadius: playAreaRadius * 1.25,
     getGroundY,
     obstacles: b.obstacles,
     colorA: 0x7c8c9c,
@@ -300,20 +289,20 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   });
   b.group.add(icyPebbles);
 
-  const foam = createCoastalFoamRing(islandRadius, 6.3, -0.075);
-  b.group.add(foam.mesh);
-
-  // Offshore glacial rock outcrops rising from the icy fjord
-  for (const [cx, cz, s, ry] of [
-    [-9.2, -3.6, 1.2, 0.7],
-    [9.1, -4.2, 1.05, 1.9],
-    [8.8, 4.4, 0.9, 2.8],
-  ] as [number, number, number, number][]) {
-    const cliff = createCoastalCliffCluster(s, 0xb2c2d0);
-    cliff.position.set(cx, 0, cz);
-    cliff.rotation.y = ry;
-    b.addDecorOnly(cliff);
-  }
+  // Dense snow-laden alpine pine forest lining the lower valley slopes up to the rocky peaks
+  b.group.add(
+    createDistantTreeRing({
+      count: 120,
+      minRadius: 11.8,
+      maxRadius: 34,
+      getGroundY,
+      style: 'snow_pine',
+      foliageColorA: 0x204438,
+      foliageColorB: 0x345e4c,
+      seed: 511,
+      filter: (_x, z) => z < 26,
+    }),
+  );
 
   const smokeOrigin = new THREE.Vector3(-1.95, getGroundY(-2.5, -2.2) + 3.05, -2.7);
   const smoke = createChimneySmoke(smokeOrigin);
@@ -324,13 +313,11 @@ export function buildSnowAlpsWorld(): BuiltWorld {
     group: b.group,
     obstacles: b.obstacles,
     anchors: b.anchors,
-    playRadius: islandRadius - 0.55,
+    playRadius: playAreaRadius - 0.55,
     getGroundY,
     update: (elapsed, dt) => {
       gondolaPivot.rotation.z = Math.sin(elapsed * 1.8) * 0.12;
-      water.update(dt);
       clouds.update(dt);
-      foam.update(elapsed);
       smoke.update(elapsed);
       const posAttr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < snowCount; i++) {

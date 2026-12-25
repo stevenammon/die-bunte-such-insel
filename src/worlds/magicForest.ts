@@ -1,11 +1,6 @@
 import * as THREE from 'three';
+import { createWispyCloudLayer } from '../graphics/atmosphere';
 import {
-  createPhotorealWater,
-  createWispyCloudLayer,
-  WORLD_SKY_PRESETS,
-} from '../graphics/atmosphere';
-import {
-  createCoastalFoamRing,
   createInstancedBushes,
   createInstancedFerns,
   createInstancedGrass,
@@ -22,11 +17,11 @@ import {
   createWoodshed,
 } from './shared/clutterProps';
 import {
-  createCoastalCliffCluster,
+  createDistantTreeRing,
   createOakTree,
-  createOrganicIslandTerrain,
   createPineTree,
   createRock,
+  createWideLandscapeTerrain,
   WorldSceneBuilder,
 } from './shared/helpers';
 import {
@@ -76,34 +71,28 @@ function createRealisticMushroom(scale = 1, capColor = 0xb83228): THREE.Group {
 
 export function buildMagicForestWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
-  const islandRadius = 7.6;
+  const playAreaRadius = 7.6;
 
-  const { mesh: terrain, getGroundY } = createOrganicIslandTerrain({
-    radius: islandRadius,
+  // Full-horizon mossy fairy-tale forest clearing sloping into surrounding woodland hills (no ocean!)
+  const { mesh: terrain, getGroundY } = createWideLandscapeTerrain({
+    mode: 'forest_valley',
+    playRadius: playAreaRadius,
     surface: 'grass',
     innerColor: 0x5c844c,
-    shoreColor: 0x6b6046,
-    wetColor: 0x453e2e,
-    hillAmp: 0.26,
+    midColor: 0x3b6334,
+    outerColor: 0x244226,
+    hillAmp: 0.24,
     seed: 4.1,
-    repeat: [10, 10],
+    span: 122,
+    repeat: [26, 26],
   });
   b.addGround(terrain);
 
-  const preset = WORLD_SKY_PRESETS.forest;
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(
-    1,
-    THREE.MathUtils.degToRad(90 - preset.elevation),
-    THREE.MathUtils.degToRad(preset.azimuth),
-  );
-  const water = createPhotorealWater(65, 0x0b4a4a, sunDir, -0.1);
-  b.addGround(water.mesh);
-
-  // Clear woodland brook following the terrain
+  // Clear woodland brook meandering through the clearing and into the forest hills
   const brookMat = glassMat(0x288c94, 0.84, 0.08);
-  for (let i = -5; i <= 5; i++) {
-    const bx = Math.sin(i * 0.45) * 1.4;
-    const bz = i * 1.15;
+  for (let i = -9; i <= 9; i++) {
+    const bx = Math.sin(i * 0.45) * 1.45;
+    const bz = i * 1.18;
     const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.06, 18), brookMat);
     seg.position.set(bx, getGroundY(bx, bz) + 0.015, bz);
     b.addGround(seg);
@@ -308,8 +297,8 @@ export function buildMagicForestWorld(): BuiltWorld {
   b.group.add(clouds.group);
 
   const grassTufts = createInstancedGrass({
-    count: 600,
-    maxRadius: islandRadius * 0.82,
+    count: 680,
+    maxRadius: playAreaRadius * 1.25,
     getGroundY,
     obstacles: b.obstacles,
     baseColor: 0x386634,
@@ -322,7 +311,7 @@ export function buildMagicForestWorld(): BuiltWorld {
   const pebbles = createInstancedPebbles({
     count: 130,
     minRadius: 0.6,
-    maxRadius: islandRadius * 0.98,
+    maxRadius: playAreaRadius * 1.15,
     getGroundY,
     obstacles: b.obstacles,
     colorA: 0x626b64,
@@ -334,8 +323,8 @@ export function buildMagicForestWorld(): BuiltWorld {
   // Tier-2 woodland flora: dense ferns, mossy bushes, wildflowers & brook reeds
   b.group.add(
     createInstancedFerns({
-      count: 95,
-      maxRadius: islandRadius * 0.8,
+      count: 120,
+      maxRadius: playAreaRadius * 1.25,
       getGroundY,
       obstacles: b.obstacles,
       colorA: 0x2a5a30,
@@ -345,8 +334,8 @@ export function buildMagicForestWorld(): BuiltWorld {
   );
   b.group.add(
     createInstancedBushes({
-      count: 28,
-      maxRadius: islandRadius * 0.78,
+      count: 38,
+      maxRadius: playAreaRadius * 1.25,
       getGroundY,
       obstacles: b.obstacles,
       colorA: 0x2d5830,
@@ -356,8 +345,8 @@ export function buildMagicForestWorld(): BuiltWorld {
   );
   b.group.add(
     createInstancedWildflowers({
-      count: 120,
-      maxRadius: islandRadius * 0.78,
+      count: 140,
+      maxRadius: playAreaRadius * 1.2,
       getGroundY,
       obstacles: b.obstacles,
       palette: [0xc4b5fd, 0xf9a8d4, 0xfef08a, 0x99f6e4],
@@ -374,30 +363,45 @@ export function buildMagicForestWorld(): BuiltWorld {
     reed.position.set(rx, getGroundY(rx, rz) - 0.04, rz);
     b.addDecorOnly(reed);
   }
-  for (const [cx, cz, s] of [
-    [-9.2, -3.2, 1.1],
-    [9.1, -4.4, 1.0],
-  ] as [number, number, number][]) {
-    const cliff = createCoastalCliffCluster(s, 0x6a726c);
-    cliff.position.set(cx, 0, cz);
-    b.addDecorOnly(cliff);
-  }
 
-  const foam = createCoastalFoamRing(islandRadius, 4.1, -0.07);
-  b.group.add(foam.mesh);
+  // Deep surrounding fairy-tale forest stretching all the way to the misty horizon!
+  b.group.add(
+    createDistantTreeRing({
+      count: 120,
+      minRadius: 12.2,
+      maxRadius: 44,
+      getGroundY,
+      style: 'pine',
+      foliageColorA: 0x1e442c,
+      foliageColorB: 0x35643c,
+      seed: 311,
+      filter: (x, z) => Math.abs(x - Math.sin(z * 0.38) * 1.45) > 2.2,
+    }),
+  );
+  b.group.add(
+    createDistantTreeRing({
+      count: 60,
+      minRadius: 11.4,
+      maxRadius: 36,
+      getGroundY,
+      style: 'oak',
+      foliageColorA: 0x2e5e32,
+      foliageColorB: 0x4e8242,
+      seed: 312,
+      filter: (x, z) => Math.abs(x - Math.sin(z * 0.38) * 1.45) > 2.4,
+    }),
+  );
 
   return {
     id: 'forest',
     group: b.group,
     obstacles: b.obstacles,
     anchors: b.anchors,
-    playRadius: islandRadius - 0.55,
+    playRadius: playAreaRadius - 0.55,
     getGroundY,
     update: (elapsed, dt) => {
-      water.update(dt);
       clouds.update(dt);
       grassTufts.update(elapsed);
-      foam.update(elapsed);
       for (const f of fireflies) {
         f.mesh.position.y = f.base.y + Math.sin(elapsed * 2.2 + f.phase) * 0.28;
         f.mesh.position.x = f.base.x + Math.cos(elapsed * 1.2 + f.phase) * 0.24;

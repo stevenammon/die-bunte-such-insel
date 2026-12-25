@@ -7,8 +7,8 @@ import {
   createStoneWallSegment,
 } from './shared/clutterProps';
 import {
-  createOrganicIslandTerrain,
   createRock,
+  createWideLandscapeTerrain,
   WorldSceneBuilder,
 } from './shared/helpers';
 import {
@@ -21,32 +21,40 @@ import {
 
 export function buildSpaceStationWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
-  const islandRadius = 7.6;
+  const playAreaRadius = 7.6;
 
-  // Sculpted lunar regolith crater plateau
-  const { mesh: terrain, getGroundY } = createOrganicIslandTerrain({
-    radius: islandRadius,
+  // Vast full-horizon lunar regolith plain with sculpted impact craters & distant crater rims!
+  const { mesh: terrain, getGroundY } = createWideLandscapeTerrain({
+    mode: 'lunar_plains',
+    playRadius: playAreaRadius,
     surface: 'regolith',
-    innerColor: 0x9aa2ae,
-    shoreColor: 0x6f7886,
-    wetColor: 0x3b4250,
-    hillAmp: 0.25,
+    innerColor: 0xa2aab6,
+    midColor: 0x6f7784,
+    outerColor: 0x4b5362,
+    hillAmp: 0.22,
     seed: 5.4,
-    repeat: [9, 9],
+    span: 128,
+    repeat: [28, 28],
   });
   b.addGround(terrain);
 
-  // Titanium orbital docking collar ring
   const titanium = metalMat(0xc8d0da, 0.28);
   const darkAlloy = metalMat(0x3a4350, 0.36);
 
-  const neonRing = new THREE.Mesh(
-    new THREE.TorusGeometry(islandRadius + 0.35, 0.08, 12, 64),
-    glowMat(0x52c4f0, 1.1),
-  );
-  neonRing.rotation.x = Math.PI / 2;
-  neonRing.position.y = 0.22;
-  b.addGround(neonRing);
+  // Subtle recessed LED landing perimeter markers outlining the lunar base sector
+  const beaconMat = glowMat(0x52c4f0, 1.35);
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI * 2) / 16;
+    const bx = Math.cos(a) * (playAreaRadius + 0.35);
+    const bz = Math.sin(a) * (playAreaRadius + 0.35);
+    const by = getGroundY(bx, bz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.36, 8), darkAlloy);
+    post.position.set(bx, by + 0.16, bz);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), beaconMat);
+    cap.position.set(bx, by + 0.35, bz);
+    b.addDecorOnly(post);
+    b.addDecorOnly(cap);
+  }
 
   // Brushed-steel Launchpad
   const padX = 3.5;
@@ -251,12 +259,12 @@ export function buildSpaceStationWorld(): BuiltWorld {
   // Distant Photorealistic Ringed Gas Giant
   const planet = new THREE.Group();
   const sphere = new THREE.Mesh(
-    new THREE.SphereGeometry(2.8, 32, 24),
+    new THREE.SphereGeometry(3.4, 32, 24),
     pbrSurfaceMat('sand', { tint: 0xd9a88a, normalScale: 0.4, roughness: 0.82 }),
   );
   planet.add(sphere);
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(3.5, 5.2, 48),
+    new THREE.RingGeometry(4.2, 6.4, 48),
     new THREE.MeshStandardMaterial({
       color: 0xd8c3a5,
       side: THREE.DoubleSide,
@@ -268,27 +276,53 @@ export function buildSpaceStationWorld(): BuiltWorld {
   ring.rotation.x = Math.PI * 0.38;
   ring.rotation.y = 0.3;
   planet.add(ring);
-  planet.position.set(-15, 9.8, -17);
+  planet.position.set(-24, 15.5, -34);
   b.group.add(planet);
 
-  // Glowing Blue-and-White Earthrise on the opposite horizon
+  // Dramatic Apollo-style Glowing Blue-and-White Earthrise hanging over the lunar crater horizon!
   const earth = new THREE.Group();
   const earthSphere = new THREE.Mesh(
-    new THREE.SphereGeometry(2.1, 28, 22),
-    pbrSurfaceMat('foliage', { tint: 0x3b82c4, normalScale: 0.3, roughness: 0.62 }),
+    new THREE.SphereGeometry(4.2, 36, 26),
+    pbrSurfaceMat('foliage', { tint: 0x2f7fd4, normalScale: 0.35, roughness: 0.58 }),
   );
   earth.add(earthSphere);
+  const earthClouds = new THREE.Mesh(
+    new THREE.SphereGeometry(4.28, 30, 22),
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.9,
+    }),
+  );
+  earth.add(earthClouds);
   const earthHalo = new THREE.Mesh(
-    new THREE.SphereGeometry(2.26, 24, 18),
-    glassMat(0x7dd3fc, 0.24, 0.08),
+    new THREE.SphereGeometry(4.52, 28, 20),
+    glassMat(0x7dd3fc, 0.26, 0.08),
   );
   earth.add(earthHalo);
-  earth.position.set(16, 10.5, -18);
+  earth.position.set(22, 16.5, -34);
   b.group.add(earth);
+
+  // Distant scattered lunar boulders across the crater plain
+  for (const [bx, bz, bs] of [
+    [-13.5, -9.5, 1.4],
+    [14.2, -10.5, 1.65],
+    [-16.5, 8.2, 1.3],
+    [15.8, 11.4, 1.5],
+    [-6.2, -15.5, 1.8],
+    [8.5, -18.2, 1.35],
+    [19.5, -2.5, 1.6],
+    [-20.0, -1.8, 1.5],
+  ] as [number, number, number][]) {
+    const boulder = createRock(bs, 0x737b88);
+    boulder.position.set(bx, getGroundY(bx, bz) - 0.14, bz);
+    b.addDecorOnly(boulder);
+  }
 
   // Orbiting Reconnaissance Satellite
   const satPivot = new THREE.Group();
-  satPivot.position.y = 4.8;
+  satPivot.position.y = 5.4;
   const sat = new THREE.Group();
   const satCore = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), metalMat(0xd4a438, 0.24));
   sat.add(satCore);
@@ -297,19 +331,19 @@ export function buildSpaceStationWorld(): BuiltWorld {
   const wingR = wingL.clone();
   wingR.position.x = 0.84;
   sat.add(wingL, wingR);
-  sat.position.set(8.8, 0, 0);
+  sat.position.set(9.4, 0, 0);
   satPivot.add(sat);
   b.group.add(satPivot);
 
-  // Crisp Deep-Space Starfield
+  // Crisp Deep-Space Starfield above the lunar horizon
   const starPositions: number[] = [];
-  for (let i = 0; i < 240; i++) {
-    const phi = Math.acos(1 - (2 * (i + 0.5)) / 240);
+  for (let i = 0; i < 280; i++) {
+    const phi = Math.acos(1 - (2 * (i + 0.5)) / 280);
     const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-    const rad = 36 + (i % 7) * 3;
+    const rad = 46 + (i % 7) * 4;
     starPositions.push(
       rad * Math.sin(phi) * Math.cos(theta),
-      Math.abs(rad * Math.cos(phi)) - 6,
+      Math.abs(rad * Math.cos(phi)) + 2,
       rad * Math.sin(phi) * Math.sin(theta),
     );
   }
@@ -317,14 +351,14 @@ export function buildSpaceStationWorld(): BuiltWorld {
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
   const starPts = new THREE.Points(
     starGeo,
-    new THREE.PointsMaterial({ color: 0xf4f7ff, size: 0.24, transparent: true, opacity: 0.9 }),
+    new THREE.PointsMaterial({ color: 0xf4f7ff, size: 0.28, transparent: true, opacity: 0.92 }),
   );
   b.group.add(starPts);
 
   const lunarStones = createInstancedPebbles({
-    count: 160,
+    count: 220,
     minRadius: 1.0,
-    maxRadius: islandRadius * 0.96,
+    maxRadius: 16.5,
     getGroundY,
     obstacles: b.obstacles,
     colorA: 0x5c6472,
@@ -338,7 +372,7 @@ export function buildSpaceStationWorld(): BuiltWorld {
     group: b.group,
     obstacles: b.obstacles,
     anchors: b.anchors,
-    playRadius: islandRadius - 0.55,
+    playRadius: playAreaRadius - 0.55,
     getGroundY,
     update: (elapsed, dt) => {
       dishPivot.rotation.y += dt * 0.78;
@@ -346,6 +380,7 @@ export function buildSpaceStationWorld(): BuiltWorld {
       core.rotation.y += dt * 1.2;
       core.position.y = 1.32 + Math.sin(elapsed * 2.2) * 0.1;
       planet.rotation.y += dt * 0.06;
+      earth.rotation.y += dt * 0.03;
     },
   };
 }
