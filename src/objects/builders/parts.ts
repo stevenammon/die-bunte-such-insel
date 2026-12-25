@@ -42,14 +42,27 @@ export function createOrganicLoftGeometry(
   const ringCount = tubularSegs + 1;
   const cols = radialSegs + 1;
 
+  // Rotation-minimizing parallel-transport frame (Bishop frame) eliminates 90° neck twists & pinches
+  const prevTangent = curve.getTangent(0).normalize();
+  const initUpRef = Math.abs(prevTangent.dot(worldUp)) > 0.92 ? altUp : worldUp;
+  let right = new THREE.Vector3().crossVectors(initUpRef, prevTangent).normalize();
+  let up = new THREE.Vector3().crossVectors(prevTangent, right).normalize();
+  const rotQ = new THREE.Quaternion();
+
   for (let i = 0; i < ringCount; i++) {
     const t = i / tubularSegs;
     const center = curve.getPoint(t);
     const tangent = curve.getTangent(t).normalize();
 
-    const upRef = Math.abs(tangent.dot(worldUp)) > 0.94 ? altUp : worldUp;
-    const right = new THREE.Vector3().crossVectors(upRef, tangent).normalize();
-    const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
+    if (i > 0) {
+      const dot = THREE.MathUtils.clamp(prevTangent.dot(tangent), -1, 1);
+      if (dot < 0.99999) {
+        rotQ.setFromUnitVectors(prevTangent, tangent);
+        right = right.clone().applyQuaternion(rotQ).normalize();
+        up = new THREE.Vector3().crossVectors(tangent, right).normalize();
+      }
+      prevTangent.copy(tangent);
+    }
 
     // Gently taper endpoints to 0 for smooth closed organic caps
     const capEnv =
@@ -264,3 +277,60 @@ export function createStarGeometry(
   geo.computeVertexNormals();
   return geo;
 }
+
+/**
+ * Generates a sculpted helically-fluted tapered horn (e.g., golden unicorn horn)
+ * with smooth spiral ridges catching directional & HDRI specular highlights.
+ */
+export function createSpiralHornGeometry(
+  baseRadius = 0.044,
+  length = 0.36,
+  turns = 4.5,
+  grooves = 3,
+  radialSegs = 20,
+  heightSegs = 28,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const cols = radialSegs + 1;
+
+  for (let i = 0; i <= heightSegs; i++) {
+    const t = i / heightSegs;
+    const y = t * length;
+    // Slight natural graceful taper to a fine rounded tip
+    const baseTaper = Math.pow(1 - t, 0.88);
+    const grooveFade = Math.sin(Math.min(1, t * 4) * Math.PI * 0.5) * (1 - t * 0.72);
+
+    for (let j = 0; j <= radialSegs; j++) {
+      const u = j / radialSegs;
+      const theta = u * Math.PI * 2;
+      const spiralWave = Math.sin(theta * grooves + t * turns * Math.PI * 2);
+      const r = Math.max(
+        0.0025,
+        baseRadius * baseTaper * (1 + 0.16 * grooveFade * spiralWave),
+      );
+      positions.push(Math.cos(theta) * r, y, Math.sin(theta) * r);
+      uvs.push(u, t);
+    }
+  }
+
+  for (let i = 0; i < heightSegs; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * cols + j;
+      const b = (i + 1) * cols + j;
+      const c = (i + 1) * cols + (j + 1);
+      const d = i * cols + (j + 1);
+      indices.push(a, d, b);
+      indices.push(b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+

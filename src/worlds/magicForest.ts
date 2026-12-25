@@ -91,18 +91,32 @@ function createRealisticMushroom(scale = 1, capColor = 0xb83228): THREE.Group {
   cap.position.set(0.04, 1.18, 0);
   g.add(cap);
 
-  // Varied organic cream velum spots across cap
+  // Varied organic cream velum spots seated flush on the wavy cap surface (never floating outside!)
   const dotMat = plushMat(0xf8f2e4, 0xffffff, 0.88);
-  for (let i = 0; i < 11; i++) {
+  const zAxis = new THREE.Vector3(0, 0, 1);
+  const spotNormal = new THREE.Vector3();
+  for (let i = 0; i < 12; i++) {
     const a = i * 2.39996; // Golden angle distribution
-    const elev = 0.26 + (i / 11) * 0.58;
-    const rad = Math.cos(elev) * 0.96;
-    const dy = Math.sin(elev) * 0.94;
-    const dotR = 0.065 + (i % 3) * 0.028;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(dotR, 10, 8), dotMat);
-    dot.scale.set(1.15, 0.42, 1.15);
-    dot.position.set(0.04 + Math.cos(a) * rad, 1.18 + dy, Math.sin(a) * rad);
-    dot.lookAt(0.04, 1.18, 0);
+    const elev = 0.34 + (i / 12) * 0.88; // Strictly on upper dome (never past the rim)
+    const baseR = 0.98;
+    const rawX = Math.cos(elev) * Math.cos(a) * baseR;
+    const rawY = Math.sin(elev) * baseR;
+    const rawZ = Math.cos(elev) * Math.sin(a) * baseR;
+    // Match exact capGeo rimWave surface displacement so every spot sits tightly on the cap
+    const rimWave =
+      Math.max(0, 1 - rawY / 0.55) * (0.06 * Math.sin(a * 5) + 0.035 * Math.cos(a * 8));
+    const sx = rawX * (1 + rimWave * 0.6);
+    const sy = rawY + rimWave;
+    const sz = rawZ * (1 + rimWave * 0.6);
+
+    const dotR = 0.058 + (i % 3) * 0.024;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(dotR, 12, 10), dotMat);
+    // Flatten along Z (the surface-normal axis) so the lenticular spot hugs the curved cap
+    dot.scale.set(1.15, 1.15, 0.3);
+    // Embed slightly (0.985) so edges tuck cleanly into the cap with zero floating gap
+    dot.position.set(0.04 + sx * 0.985, 1.18 + sy * 0.985, sz * 0.985);
+    spotNormal.set(sx, sy, sz).normalize();
+    dot.quaternion.setFromUnitVectors(zAxis, spotNormal);
     g.add(dot);
   }
   g.scale.setScalar(scale);
@@ -284,17 +298,29 @@ export function buildMagicForestWorld(): BuiltWorld {
   warmWin.position.set(0.66, 1.92, 1.08);
   treehouse.add(warmWin);
 
-  // Hanging warm fairy lanterns + PointLight
+  // Hanging warm fairy lanterns suspended by iron cords from balcony & overhanging boughs
   const lanternGlow = glowMat(0xffd275, 2.2);
-  for (const [fx, fy, fz] of [
-    [-0.25, 1.52, 1.65],
-    [1.12, 2.38, 1.58],
-    [-1.42, 2.55, 1.25],
-    [0.2, 2.72, 1.85],
-  ] as [number, number, number][]) {
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), lanternGlow);
-    bulb.position.set(fx, fy, fz);
-    treehouse.add(bulb);
+  const lanternIron = pbrSurfaceMat('bark', { tint: 0x262930, roughness: 0.45 });
+  for (const [fx, fy, fz, cordH] of [
+    [-0.18, 1.32, 1.62, 0.22],
+    [1.06, 1.32, 1.62, 0.22],
+    [1.12, 2.52, 1.52, 0.52],
+    [-1.25, 2.58, 1.18, 0.56],
+  ] as [number, number, number, number][]) {
+    const lantern = new THREE.Group();
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, cordH, 6), lanternIron);
+    cord.position.y = cordH * 0.5 + 0.08;
+    lantern.add(cord);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.065, 8), lanternIron);
+    cap.position.y = 0.09;
+    lantern.add(cap);
+    const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.11, 10), lanternGlow);
+    lantern.add(bulb);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.06, 0.025, 8), lanternIron);
+    base.position.y = -0.062;
+    lantern.add(base);
+    lantern.position.set(fx, fy, fz);
+    treehouse.add(lantern);
   }
   const treeLight = new THREE.PointLight(0xffcf70, 2.4, 7.6, 2);
   treeLight.position.set(0.2, 1.85, 1.85);

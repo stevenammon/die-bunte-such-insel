@@ -7,7 +7,8 @@ export type ScannedPropKey =
   | 'pirate_ship'
   | 'oak_barrel'
   | 'wood_bucket'
-  | 'granite_boulder';
+  | 'granite_boulder'
+  | 'pirate_cannon';
 
 const PROP_MANIFEST = propManifestData as Partial<Record<ScannedPropKey, string>>;
 const loader = new GLTFLoader();

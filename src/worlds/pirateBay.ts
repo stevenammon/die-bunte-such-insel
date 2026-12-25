@@ -471,22 +471,102 @@ export function buildPirateBayWorld(): BuiltWorld {
   extraBarrels.position.set(-2.9, getGroundY(-2.9, -0.6) - 0.04, -0.6);
   b.addObstacle('pirate-barrels-2', extraBarrels);
 
-  // Cast-iron Naval Cannon on timber carriage
+  // Cast-iron Naval Cannon on stepped oak gun carriage (upgraded live with real CC0 cannon_01 scan)
   const cannon = new THREE.Group();
-  const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.42, 0.68), hullWood);
-  carriage.position.y = 0.22;
-  cannon.add(carriage);
-  const barrel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.27, 1.32, 18),
-    metalMat(0x283038, 0.34),
-  );
-  barrel.rotation.z = Math.PI / 2 - 0.18;
-  barrel.position.set(0.2, 0.6, 0);
+  const cannonIron = metalMat(0x232a32, 0.32);
+  const cannonBrass = metalMat(0xb88a2e, 0.24);
+
+  // Stepped naval carriage side cheeks + transom bed
+  for (const sz of [-0.26, 0.26]) {
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(-0.48, 0.12);
+    cheekShape.lineTo(0.46, 0.12);
+    cheekShape.lineTo(0.46, 0.44);
+    cheekShape.lineTo(0.08, 0.44);
+    cheekShape.lineTo(0.08, 0.36);
+    cheekShape.lineTo(-0.2, 0.36);
+    cheekShape.lineTo(-0.2, 0.28);
+    cheekShape.lineTo(-0.48, 0.28);
+    cheekShape.closePath();
+    const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+      depth: 0.08,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.01,
+      bevelSegments: 2,
+    });
+    cheekGeo.translate(0, 0, -0.04);
+    const cheek = new THREE.Mesh(cheekGeo, hullWood);
+    cheek.position.z = sz;
+    cannon.add(cheek);
+  }
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.1, 0.48), hullWood);
+  bed.position.set(-0.02, 0.18, 0);
+  cannon.add(bed);
+
+  // 4 solid oak naval truck wheels with iron axles & hub bands
+  for (const ax of [-0.32, 0.3]) {
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.78, 12), hullWood);
+    axle.rotation.x = Math.PI / 2;
+    axle.position.set(ax, 0.14, 0);
+    cannon.add(axle);
+    for (const sz of [-0.36, 0.36]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.09, 18), hullWood);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(ax, 0.14, sz);
+      cannon.add(wheel);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.105, 12), cannonIron);
+      hub.rotation.x = Math.PI / 2;
+      hub.position.set(ax, 0.14, sz);
+      cannon.add(hub);
+    }
+  }
+
+  // Lathe-turned cast-iron naval barrel with cascabel knob, reinforcing astragal rings & flared muzzle
+  const barrelPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.085, 0.04),
+    new THREE.Vector2(0.055, 0.1),
+    new THREE.Vector2(0.24, 0.16),
+    new THREE.Vector2(0.255, 0.22),
+    new THREE.Vector2(0.23, 0.28),
+    new THREE.Vector2(0.205, 0.62),
+    new THREE.Vector2(0.225, 0.65),
+    new THREE.Vector2(0.195, 0.68),
+    new THREE.Vector2(0.165, 1.16),
+    new THREE.Vector2(0.21, 1.24),
+    new THREE.Vector2(0.195, 1.32),
+    new THREE.Vector2(0.115, 1.32),
+    new THREE.Vector2(0.115, 1.15),
+  ];
+  const barrel = new THREE.Mesh(new THREE.LatheGeometry(barrelPts, 24), cannonIron);
+  barrel.rotation.z = -Math.PI / 2 + 0.14;
+  barrel.position.set(-0.46, 0.45, 0);
   cannon.add(barrel);
+
+  // Brass trunnions locking the barrel onto the carriage cheeks
+  const trunnion = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.66, 12), cannonBrass);
+  trunnion.rotation.x = Math.PI / 2;
+  trunnion.position.set(0.14, 0.52, 0);
+  cannon.add(trunnion);
+
+  // Stacked cast-iron cannonballs resting beside the gun
+  for (const [bx, by, bz] of [
+    [-0.25, 0.09, 0.54],
+    [-0.07, 0.09, 0.54],
+    [-0.16, 0.09, 0.69],
+    [-0.16, 0.23, 0.59],
+  ] as [number, number, number][]) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 12), cannonIron);
+    ball.position.set(bx, by, bz);
+    cannon.add(ball);
+  }
+
   const cnX = -0.2;
   const cnZ = 0.1;
   cannon.position.set(cnX, getGroundY(cnX, cnZ) - 0.04, cnZ);
   cannon.rotation.y = -0.9;
+  upgradePropWithScannedGltf('pirate_cannon', cannon, 1.55, Math.PI / 2, 0);
   b.addObstacle('cannon', cannon);
 
   const clouds = createWispyCloudLayer(6, 18, 36);

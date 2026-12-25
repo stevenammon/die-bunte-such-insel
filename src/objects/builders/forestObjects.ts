@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  clearcoatMat,
   glossMat,
   glowMat,
   matteMat,
@@ -11,6 +12,7 @@ import type { ObjectBuilderMap } from './islandObjects';
 import {
   createCuteEye,
   createOrganicLoftGeometry,
+  createSpiralHornGeometry,
   createStarGeometry,
 } from './parts';
 
@@ -146,75 +148,295 @@ export const FOREST_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 25. Einhorn – sculpted organic velvet-white unicorn with arched equine neck, golden horn & flowing mane */
+  /** 25. Einhorn – anatomically sculpted pearlescent-white unicorn with helically fluted gold horn, flowing silk mane/tail & prancing articulated legs */
   unicorn: () => {
     const g = new THREE.Group();
-    const white = plushMat(0xf5f4f0, 0xffffff, 0.84);
-    const gold = metalMat(0xf4c430, 0.16);
-    const hoofMat = metalMat(0xd4a428, 0.24);
+    const coat = plushMat(0xf8f6f2, 0xffffff, 0.82);
+    const muzzleMat = plushMat(0xf2dde0, 0xfff5f7, 0.78);
+    const innerEarMat = plushMat(0xf4b8cc, 0xffe4ec, 0.75);
+    const nostrilMat = clearcoatMat(0x47353d, 0.35, 0.05);
+    const gold = metalMat(0xf5c838, 0.14);
+    const hoofMat = metalMat(0xdca82e, 0.2);
+    const maneRose = plushMat(0xec78b8, 0xffd4eb, 0.62);
+    const maneLilac = plushMat(0xa78bfa, 0xe9ddff, 0.62);
+    const maneAqua = plushMat(0x5eead4, 0xd9fff8, 0.62);
 
-    // Seamless arched equine body -> chest -> graceful neck -> slender muzzle
-    const bodyGeo = createOrganicLoftGeometry(
+    // 1. Sculpted muscular equine torso (rounded hindquarters, sleek waist, proud barrel chest)
+    const torsoGeo = createOrganicLoftGeometry(
       [
-        { pos: [0, 0.44, -0.34], rx: 0.15, ry: 0.16 },
-        { pos: [0, 0.46, -0.14], rx: 0.21, ry: 0.2 },
-        { pos: [0, 0.46, 0.1], rx: 0.19, ry: 0.19 },
-        { pos: [0, 0.62, 0.23], rx: 0.13, ry: 0.14 },
-        { pos: [0, 0.82, 0.29], rx: 0.125, ry: 0.125 },
-        { pos: [0, 0.83, 0.44], rx: 0.095, ry: 0.095 },
-        { pos: [0, 0.78, 0.56], rx: 0.068, ry: 0.068 },
+        { pos: [0, 0.56, -0.35], rx: 0.125, ry: 0.135 },
+        { pos: [0, 0.57, -0.22], rx: 0.19, ry: 0.195 },
+        { pos: [0, 0.54, -0.03], rx: 0.165, ry: 0.175 },
+        { pos: [0, 0.55, 0.13], rx: 0.19, ry: 0.205 },
+        { pos: [0, 0.58, 0.26], rx: 0.15, ry: 0.165 },
       ],
-      18,
-      32,
+      22,
+      26,
     );
-    g.add(new THREE.Mesh(bodyGeo, white));
+    g.add(new THREE.Mesh(torsoGeo, coat));
 
-    // Spiraled golden horn
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.34, 14), gold);
-    horn.position.set(0, 1.04, 0.42);
-    horn.rotation.x = 0.46;
-    g.add(horn);
-
-    // Flowing pastel silk mane crest + arched tail
-    const maneCols = [0xe879b4, 0xa855f7, 0x38bdf8, 0xf472b6];
-    maneCols.forEach((c, idx) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), plushMat(c, 0xffffff, 0.65));
-      m.scale.set(0.65, 1.15, 1.1);
-      m.position.set(0, 0.9 - idx * 0.1, 0.2 - idx * 0.045);
-      g.add(m);
-    });
-
-    const tailCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.5, -0.32),
-      new THREE.Vector3(0, 0.38, -0.48),
-      new THREE.Vector3(0, 0.2, -0.52),
-    ]);
-    g.add(
-      new THREE.Mesh(
-        new THREE.TubeGeometry(tailCurve, 12, 0.06, 10, false),
-        plushMat(0xe879b4, 0xffffff, 0.65),
-      ),
+    // 2. Gracefully arched muscular equine neck (separate smooth loft — zero twist or pinch)
+    const neckGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.56, 0.15], rx: 0.15, ry: 0.16 },
+        { pos: [0, 0.69, 0.22], rx: 0.118, ry: 0.142 },
+        { pos: [0, 0.83, 0.27], rx: 0.092, ry: 0.115 },
+        { pos: [0, 0.95, 0.3], rx: 0.078, ry: 0.088 },
+      ],
+      20,
+      20,
     );
+    g.add(new THREE.Mesh(neckGeo, coat));
 
+    // 3. Contoured equine head (broad cranium, brow ridge, sloped bridge & tapered velvet muzzle)
+    const headGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.98, 0.27], rx: 0.084, ry: 0.09 },
+        { pos: [0, 0.955, 0.355], rx: 0.094, ry: 0.105 },
+        { pos: [0, 0.905, 0.455], rx: 0.068, ry: 0.078 },
+        { pos: [0, 0.855, 0.545], rx: 0.056, ry: 0.062 },
+        { pos: [0, 0.84, 0.595], rx: 0.044, ry: 0.048 },
+      ],
+      20,
+      20,
+    );
+    g.add(new THREE.Mesh(headGeo, coat));
+
+    // Soft blush muzzle cushion & dark nostrils
+    const muzzleTip = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), muzzleMat);
+    muzzleTip.scale.set(1.06, 0.95, 0.92);
+    muzzleTip.position.set(0, 0.848, 0.565);
+    g.add(muzzleTip);
+
+    // 4. Helically fluted golden unicorn horn with delicate coronet collar
+    const hornAnchor = new THREE.Group();
+    hornAnchor.position.set(0, 0.995, 0.39);
+    hornAnchor.rotation.x = 0.52;
+    const hornCollar = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.012, 10, 18), gold);
+    hornCollar.rotation.x = Math.PI / 2;
+    hornAnchor.add(hornCollar);
+    hornAnchor.add(new THREE.Mesh(createSpiralHornGeometry(0.036, 0.34, 5.0, 3, 20, 28), gold));
+    g.add(hornAnchor);
+
+    // 5. Sculpted multi-strand flowing silk mane & sweeping forelock (curved ribbons, zero spheres)
+    const maneStrands: [THREE.Vector3[], number, THREE.Material][] = [
+      // Forelock sweeping past horn
+      [
+        [
+          new THREE.Vector3(0, 1.03, 0.32),
+          new THREE.Vector3(0.045, 0.99, 0.42),
+          new THREE.Vector3(0.065, 0.92, 0.46),
+        ],
+        0.026,
+        maneRose,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 1.035, 0.28),
+          new THREE.Vector3(0.065, 0.96, 0.22),
+          new THREE.Vector3(0.105, 0.83, 0.16),
+          new THREE.Vector3(0.115, 0.72, 0.13),
+        ],
+        0.032,
+        maneRose,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.98, 0.24),
+          new THREE.Vector3(-0.055, 0.9, 0.19),
+          new THREE.Vector3(-0.085, 0.78, 0.14),
+          new THREE.Vector3(-0.09, 0.68, 0.1),
+        ],
+        0.03,
+        maneLilac,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.92, 0.21),
+          new THREE.Vector3(0.07, 0.84, 0.15),
+          new THREE.Vector3(0.115, 0.72, 0.08),
+          new THREE.Vector3(0.125, 0.62, 0.04),
+        ],
+        0.032,
+        maneAqua,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.85, 0.18),
+          new THREE.Vector3(0.05, 0.76, 0.12),
+          new THREE.Vector3(0.095, 0.66, 0.04),
+          new THREE.Vector3(0.1, 0.56, -0.02),
+        ],
+        0.03,
+        maneRose,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.78, 0.16),
+          new THREE.Vector3(-0.04, 0.7, 0.1),
+          new THREE.Vector3(-0.075, 0.61, 0.03),
+        ],
+        0.028,
+        maneLilac,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.72, 0.14),
+          new THREE.Vector3(0.045, 0.65, 0.08),
+          new THREE.Vector3(0.07, 0.58, 0.0),
+        ],
+        0.026,
+        maneAqua,
+      ],
+    ];
+    for (const [pts, r, mat] of maneStrands) {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, r, 8, false), mat));
+    }
+
+    // 6. Lush flowing multi-strand wavy horse tail
+    const tailStrands: [THREE.Vector3[], number, THREE.Material][] = [
+      [
+        [
+          new THREE.Vector3(0, 0.6, -0.34),
+          new THREE.Vector3(0, 0.55, -0.47),
+          new THREE.Vector3(0.03, 0.36, -0.54),
+          new THREE.Vector3(0.01, 0.16, -0.52),
+        ],
+        0.042,
+        maneRose,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.59, -0.34),
+          new THREE.Vector3(0.05, 0.52, -0.46),
+          new THREE.Vector3(0.08, 0.34, -0.52),
+          new THREE.Vector3(0.06, 0.19, -0.48),
+        ],
+        0.032,
+        maneLilac,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.59, -0.34),
+          new THREE.Vector3(-0.05, 0.52, -0.46),
+          new THREE.Vector3(-0.075, 0.33, -0.53),
+          new THREE.Vector3(-0.05, 0.18, -0.5),
+        ],
+        0.032,
+        maneAqua,
+      ],
+      [
+        [
+          new THREE.Vector3(0, 0.58, -0.35),
+          new THREE.Vector3(0.02, 0.44, -0.51),
+          new THREE.Vector3(-0.03, 0.25, -0.56),
+          new THREE.Vector3(0.02, 0.12, -0.55),
+        ],
+        0.026,
+        maneRose,
+      ],
+    ];
+    for (const [pts, r, mat] of tailStrands) {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, r, 8, false), mat));
+    }
+
+    // 7. Facial features (jowls, nostrils, cupped equine ears, glossy eyes)
     for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.11, 8), white);
-      ear.position.set(s * 0.07, 0.95, 0.28);
-      ear.rotation.z = -s * 0.2;
+      // Sculpted rounded jaw/cheekbone
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 10), coat);
+      cheek.scale.set(0.75, 1.05, 1.0);
+      cheek.position.set(s * 0.056, 0.915, 0.335);
+      g.add(cheek);
+
+      // Subtle nostril recess
+      const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), nostrilMat);
+      nostril.scale.set(0.7, 1.15, 1.2);
+      nostril.position.set(s * 0.032, 0.858, 0.578);
+      g.add(nostril);
+
+      // Sculpted cupped equine ear (outer white + blush inner hollow)
+      const ear = new THREE.Group();
+      const outerEar = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.135, 12), coat);
+      outerEar.scale.set(0.85, 1.0, 0.55);
+      outerEar.position.y = 0.065;
+      ear.add(outerEar);
+      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.105, 10), innerEarMat);
+      innerEar.scale.set(0.8, 1.0, 0.35);
+      innerEar.position.set(0, 0.058, 0.014);
+      ear.add(innerEar);
+      ear.position.set(s * 0.062, 1.01, 0.285);
+      ear.rotation.set(0.18, s * 0.25, -s * 0.22);
       g.add(ear);
 
-      const eye = createCuteEye(0.04);
-      eye.position.set(s * 0.105, 0.86, 0.42);
+      // Glossy natural eye
+      const eye = createCuteEye(0.032);
+      eye.position.set(s * 0.076, 0.948, 0.388);
+      eye.rotation.y = s * 0.52;
       g.add(eye);
-
-      for (const lz of [-0.2, 0.18]) {
-        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.26, 6, 10), white);
-        leg.position.set(s * 0.13, 0.21, lz);
-        g.add(leg);
-        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 0.06, 10), hoofMat);
-        hoof.position.set(s * 0.13, 0.03, lz);
-        g.add(hoof);
-      }
     }
+
+    // 8. Articulated 2-segment equine legs (upper thigh/shoulder, knee/hock, slender cannon, fetlock & golden hooves)
+    const buildLeg = (pts: THREE.Vector3[], radii: number[], hoofPos: THREE.Vector3, hoofTilt = 0) => {
+      const stations = pts.map((p, idx) => ({
+        pos: [p.x, p.y, p.z] as [number, number, number],
+        rx: radii[idx],
+        ry: radii[idx] * 1.08,
+      }));
+      g.add(new THREE.Mesh(createOrganicLoftGeometry(stations, 12, 18), coat));
+
+      // Flared sculpted golden hoof
+      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 0.065, 14), hoofMat);
+      hoof.position.copy(hoofPos);
+      hoof.rotation.x = hoofTilt;
+      g.add(hoof);
+    };
+
+    // Rear hind legs (muscular gaskin + authentic backward-angled hock joint)
+    for (const s of [-1, 1]) {
+      buildLeg(
+        [
+          new THREE.Vector3(s * 0.125, 0.54, -0.23),
+          new THREE.Vector3(s * 0.128, 0.38, -0.19),
+          new THREE.Vector3(s * 0.122, 0.25, -0.265),
+          new THREE.Vector3(s * 0.118, 0.09, -0.25),
+          new THREE.Vector3(s * 0.118, 0.05, -0.23),
+        ],
+        [0.088, 0.058, 0.04, 0.034, 0.036],
+        new THREE.Vector3(s * 0.118, 0.032, -0.225),
+        0,
+      );
+    }
+
+    // Front-left planted foreleg
+    buildLeg(
+      [
+        new THREE.Vector3(-0.118, 0.52, 0.16),
+        new THREE.Vector3(-0.118, 0.34, 0.175),
+        new THREE.Vector3(-0.116, 0.23, 0.18),
+        new THREE.Vector3(-0.115, 0.085, 0.178),
+        new THREE.Vector3(-0.115, 0.05, 0.195),
+      ],
+      [0.075, 0.048, 0.038, 0.032, 0.035],
+      new THREE.Vector3(-0.115, 0.032, 0.2),
+      0,
+    );
+
+    // Front-right gracefully raised prancing foreleg
+    buildLeg(
+      [
+        new THREE.Vector3(0.118, 0.52, 0.17),
+        new THREE.Vector3(0.118, 0.42, 0.26),
+        new THREE.Vector3(0.118, 0.34, 0.32),
+        new THREE.Vector3(0.118, 0.21, 0.255),
+        new THREE.Vector3(0.118, 0.16, 0.225),
+      ],
+      [0.075, 0.048, 0.038, 0.032, 0.035],
+      new THREE.Vector3(0.118, 0.145, 0.215),
+      0.55,
+    );
+
     return g;
   },
 
