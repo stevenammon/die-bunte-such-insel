@@ -1,1 +1,34 @@
-{}
+{
+  "duck": {
+    "url": "./models/rubber_duck_toy/rubber_duck_toy_1k.gltf",
+    "rotY": 0.4
+  },
+  "chest": {
+    "url": "./models/treasure_chest/treasure_chest_1k.gltf",
+    "rotY": 0.0
+  },
+  "compass": {
+    "url": "./models/seadogs_compass/seadogs_compass_1k.gltf",
+    "rotY": 0.25
+  },
+  "shell": {
+    "url": "./models/lambis_shell/lambis_shell_1k.gltf",
+    "rotY": 0.3
+  },
+  "lantern": {
+    "url": "./models/Lantern_01/Lantern_01_1k.gltf",
+    "rotY": 0.0
+  },
+  "sword": {
+    "url": "./models/antique_estoc/antique_estoc_1k.gltf",
+    "rotY": 0.2
+  },
+  "goblet": {
+    "url": "./models/brass_goblets/brass_goblets_1k.gltf",
+    "rotY": 0.0
+  },
+  "strawhat": {
+    "url": "./models/fishermans_hat/fishermans_hat_1k.gltf",
+    "rotY": 0.15
+  }
+}

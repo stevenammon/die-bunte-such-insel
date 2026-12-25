@@ -1,1 +1,9 @@
-{}
+{
+  "island": "./hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+  "pirate": "./hdri/small_harbor_01_1k.hdr",
+  "forest": "./hdri/ahornsteig_1k.hdr",
+  "alps": "./hdri/horn-koppe_snow_1k.hdr",
+  "castle": "./hdri/teutonic_castle_moat_1k.hdr",
+  "farm": "./hdri/alps_field_1k.hdr",
+  "dino": "./hdri/ahornsteig_1k.hdr"
+}
