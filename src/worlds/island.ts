@@ -1,0 +1,336 @@
+import * as THREE from 'three';
+import {
+  createPhotorealWater,
+  createWispyCloudLayer,
+  WORLD_SKY_PRESETS,
+} from '../graphics/atmosphere';
+import type { BuiltWorld } from '../types/game';
+import {
+  createOakTree,
+  createOrganicIslandTerrain,
+  createPalmTree,
+  createRock,
+  WorldSceneBuilder,
+} from './shared/helpers';
+import {
+  clearcoatMat,
+  glassMat,
+  glowMat,
+  metalMat,
+  pbrSurfaceMat,
+} from './shared/materials';
+
+export function buildIslandWorld(): BuiltWorld {
+  const b = new WorldSceneBuilder();
+  const islandRadius = 7.6;
+
+  const { mesh: terrain, getGroundY } = createOrganicIslandTerrain({
+    radius: islandRadius,
+    surface: 'grass',
+    innerColor: 0x98b878,
+    shoreColor: 0xe6d4a8,
+    wetColor: 0x9b8969,
+    hillAmp: 0.22,
+    seed: 1.2,
+    repeat: [9, 9],
+  });
+  b.addGround(terrain);
+
+  // Photorealistic reflective turquoise coastal water
+  const preset = WORLD_SKY_PRESETS.island;
+  const sunDir = new THREE.Vector3().setFromSphericalCoords(
+    1,
+    THREE.MathUtils.degToRad(90 - preset.elevation),
+    THREE.MathUtils.degToRad(preset.azimuth),
+  );
+  const water = createPhotorealWater(65, 0x0b6d8c, sunDir, -0.08);
+  b.addGround(water.mesh);
+
+  // Natural flat flagstone stepping path
+  const flagstoneMat = pbrSurfaceMat('cobble', { tint: 0xd6d3cc, normalScale: 1.1 });
+  const pathPoints: [number, number][] = [
+    [0, 5.2],
+    [0.2, 3.8],
+    [-0.2, 2.3],
+    [0, 0.8],
+    [1.4, -0.4],
+    [2.4, -1.7],
+  ];
+  for (const [px, pz] of pathPoints) {
+    const stone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.48, 0.08, 16),
+      flagstoneMat,
+    );
+    stone.position.set(px, getGroundY(px, pz) + 0.01, pz);
+    b.addGround(stone);
+  }
+
+  // Natural stone-ringed lagoon pond seated cleanly above local slope
+  const pondX = 4.5;
+  const pondZ = 4.3;
+  const pondY = Math.max(
+    getGroundY(pondX, pondZ),
+    getGroundY(pondX - 1.3, pondZ - 1.3),
+    getGroundY(pondX + 1.3, pondZ + 1.3),
+  );
+  const pondBasin = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.72, 1.88, 0.24, 32),
+    pbrSurfaceMat('rock', { tint: 0x8e8b82, normalScale: 1.2 }),
+  );
+  pondBasin.position.set(pondX, pondY - 0.06, pondZ);
+  b.addGround(pondBasin);
+
+  const pondWater = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.58, 1.58, 0.06, 32),
+    glassMat(0x0c7fa6, 0.88, 0.05),
+  );
+  pondWater.position.set(pondX, pondY + 0.05, pondZ);
+  b.addGround(pondWater);
+
+  // Natural river stones around the pond edge
+  for (let i = 0; i < 18; i++) {
+    const a = (i * Math.PI * 2) / 18;
+    const pebble = createRock(0.24 + (i % 3) * 0.06, 0xb6b2a8);
+    pebble.position.set(
+      pondX + Math.cos(a) * 1.66,
+      pondY - 0.02,
+      pondZ + Math.sin(a) * 1.66,
+    );
+    b.addDecorOnly(pebble);
+  }
+
+  // Architectural Mediterranean-Timber Coastal Cottage
+  const house = new THREE.Group();
+  const plasterMat = pbrSurfaceMat('plaster', { tint: 0xf0e6d2, normalScale: 0.9 });
+  const timberMat = pbrSurfaceMat('wood', { tint: 0x7c5738, normalScale: 1.3 });
+  const shingleMat = pbrSurfaceMat('shingles', { tint: 0xd46a4e, normalScale: 1.4, repeat: [4, 3] });
+  const stoneFoundMat = pbrSurfaceMat('stone', { tint: 0xc2bcb0, normalScale: 1.4 });
+
+  const foundation = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.42, 2.25), stoneFoundMat);
+  foundation.position.y = 0.21;
+  house.add(foundation);
+
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(2.38, 1.48, 2.08), plasterMat);
+  walls.position.y = 1.15;
+  house.add(walls);
+
+  // Pitched shingle roof with overhanging eaves
+  const roofL = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.14, 2.52), shingleMat);
+  roofL.position.set(-0.68, 2.24, 0);
+  roofL.rotation.z = 0.62;
+  house.add(roofL);
+  const roofR = roofL.clone();
+  roofR.position.x = 0.68;
+  roofR.rotation.z = -0.62;
+  house.add(roofR);
+
+  // Gable infill triangles
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-1.18, 0);
+  gableShape.lineTo(1.18, 0);
+  gableShape.lineTo(0, 0.88);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 2.04, bevelEnabled: false });
+  gableGeo.translate(0, 1.88, -1.02);
+  house.add(new THREE.Mesh(gableGeo, plasterMat));
+
+  // Recessed wooden door + stone step
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.96, 0.12), timberMat);
+  door.position.set(0, 0.72, 1.03);
+  house.add(door);
+
+  // Framed warm glowing windows
+  const winGlass = glowMat(0xffe6a3, 0.65);
+  for (const wx of [-0.68, 0.68]) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.1), timberMat);
+    frame.position.set(wx, 1.24, 1.03);
+    house.add(frame);
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.12), winGlass);
+    pane.position.set(wx, 1.24, 1.03);
+    house.add(pane);
+  }
+
+  // Stone chimney
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), stoneFoundMat);
+  chimney.position.set(0.62, 2.5, -0.36);
+  house.add(chimney);
+
+  const hx = -2.3;
+  const hz = -1.6;
+  house.position.set(hx, getGroundY(hx, hz) - 0.08, hz);
+  house.rotation.y = 0.35;
+  b.addObstacle('cottage', house);
+
+  // Authentic Stone & Timber Dutch Windmill
+  const windmill = new THREE.Group();
+  const wmTower = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 1.02, 3.15, 22),
+    pbrSurfaceMat('stone', { tint: 0xded9cf, normalScale: 1.35, repeat: [4, 4] }),
+  );
+  wmTower.position.y = 1.56;
+  windmill.add(wmTower);
+
+  const wmCap = new THREE.Mesh(
+    new THREE.ConeGeometry(0.78, 0.92, 20),
+    pbrSurfaceMat('shingles', { tint: 0x4b5c6b, normalScale: 1.3 }),
+  );
+  wmCap.position.y = 3.55;
+  windmill.add(wmCap);
+
+  const rotor = new THREE.Group();
+  rotor.position.set(0, 2.68, 0.74);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.28, 14), timberMat);
+  hub.rotation.x = Math.PI / 2;
+  rotor.add(hub);
+
+  const sailFabric = pbrSurfaceMat('fabric', { tint: 0xeae0cc, normalScale: 1.1 });
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.z = (i * Math.PI) / 2;
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.62, 0.07), timberMat);
+    spar.position.y = 0.81;
+    arm.add(spar);
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.22, 0.03), sailFabric);
+    sail.position.set(0.2, 0.94, 0.02);
+    arm.add(sail);
+    rotor.add(arm);
+  }
+  windmill.add(rotor);
+
+  const wx = 2.8;
+  const wz = -3.6;
+  const wy = getGroundY(wx, wz);
+  windmill.position.set(wx, wy - 0.06, wz);
+  windmill.rotation.y = -0.35;
+  const wmBox = b.addObstacle('windmill', windmill);
+  b.addAnchor('windmill-star', wx, wmBox.max.y + 0.08, wz);
+
+  // Realistic Wooden & Brushed-Steel Playground Slide
+  const slide = new THREE.Group();
+  for (const lx of [-0.32, 0.32]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 1.48, 10), timberMat);
+    post.position.set(lx, 0.74, -0.45);
+    slide.add(post);
+  }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.62), timberMat);
+  deck.position.set(0, 1.4, -0.35);
+  slide.add(deck);
+  const chute = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 0.08, 1.72),
+    clearcoatMat(0xb9382c, 0.2, 0.35),
+  );
+  chute.position.set(0, 0.76, 0.55);
+  chute.rotation.x = 0.68;
+  slide.add(chute);
+  const railMat = metalMat(0xcbd5e1, 0.22);
+  for (const rx of [-0.32, 0.32]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 1.72), railMat);
+    rail.position.set(rx, 0.82, 0.55);
+    rail.rotation.x = 0.68;
+    slide.add(rail);
+  }
+  const slX = 0.8;
+  const slZ = 1.6;
+  slide.position.set(slX, getGroundY(slX, slZ) - 0.04, slZ);
+  slide.rotation.y = -0.5;
+  b.addObstacle('slide', slide);
+
+  // Timber Sandbox with natural rippled sand
+  const sandbox = new THREE.Group();
+  const sand = new THREE.Mesh(
+    new THREE.BoxGeometry(1.8, 0.18, 1.4),
+    pbrSurfaceMat('sand', { tint: 0xf2dfba, normalScale: 1.2, repeat: [2, 2] }),
+  );
+  sand.position.y = 0.09;
+  sandbox.add(sand);
+  for (const fz of [0.74, -0.74]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.26, 0.14), timberMat);
+    rail.position.set(0, 0.13, fz);
+    sandbox.add(rail);
+  }
+  for (const fx of [0.94, -0.94]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 1.5), timberMat);
+    rail.position.set(fx, 0.13, 0);
+    sandbox.add(rail);
+  }
+  const sbX = -2.5;
+  const sbZ = 1.7;
+  sandbox.position.set(sbX, getGroundY(sbX, sbZ) - 0.04, sbZ);
+  sandbox.rotation.y = 0.2;
+  b.addObstacle('sandbox', sandbox);
+
+  // Realistic Curved Palms, Oaks & Weathered Granite Boulders
+  const palmPositions: [number, number, number][] = [
+    [-5.6, 2.8, 0.95],
+    [5.6, -1.6, 1.05],
+    [0.2, -5.8, 0.92],
+  ];
+  palmPositions.forEach(([x, z, s], idx) => {
+    const p = createPalmTree(s);
+    p.position.set(x, getGroundY(x, z) - 0.06, z);
+    p.rotation.y = idx * 1.9;
+    b.addObstacle(`palm-${idx}`, p, 0.4);
+  });
+
+  const oakPositions: [number, number, number][] = [
+    [-4.8, -4.2, 1.0],
+    [4.4, 1.2, 0.88],
+    [-3.6, 5.1, 0.85],
+  ];
+  oakPositions.forEach(([x, z, s], idx) => {
+    const t = createOakTree(s, idx === 1 ? 0x4f8440 : 0x629648);
+    t.position.set(x, getGroundY(x, z) - 0.06, z);
+    b.addObstacle(`oak-${idx}`, t, 0.35);
+  });
+
+  const rockCoords: [number, number][] = [
+    [-5.9, -1.1],
+    [5.8, 2.5],
+    [-0.9, 5.8],
+  ];
+  rockCoords.forEach(([x, z], idx) => {
+    const r = createRock(0.85, 0x9ca3a8);
+    r.position.set(x, getGroundY(x, z) - 0.06, z);
+    r.rotation.y = idx * 1.4;
+    b.addObstacle(`rock-${idx}`, r);
+  });
+
+  // Weathered timber coastal pier with pilings
+  const pier = new THREE.Group();
+  const dockWood = pbrSurfaceMat('wood', { tint: 0x9c7b5c, normalScale: 1.4 });
+  for (let i = 0; i < 6; i++) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.42), dockWood);
+    plank.position.set(0, 0.24, i * 0.48);
+    pier.add(plank);
+  }
+  for (const [px, pz] of [
+    [-0.65, 0.4],
+    [0.65, 0.4],
+    [-0.65, 2.3],
+    [0.65, 2.3],
+  ] as [number, number][]) {
+    const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.4, 10), dockWood);
+    piling.position.set(px, -0.1, pz);
+    pier.add(piling);
+  }
+  pier.position.set(0.8, 0, 6.8);
+  b.addDecorOnly(pier);
+
+  // Soft high-altitude atmospheric clouds
+  const clouds = createWispyCloudLayer(6, 18, 36);
+  b.group.add(clouds.group);
+
+  return {
+    id: 'island',
+    group: b.group,
+    obstacles: b.obstacles,
+    anchors: b.anchors,
+    playRadius: islandRadius - 0.55,
+    getGroundY,
+    update: (_elapsed, dt) => {
+      rotor.rotation.z -= dt * 1.05;
+      water.update(dt);
+      clouds.update(dt);
+    },
+  };
+}
