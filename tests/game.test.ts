@@ -4,7 +4,7 @@ import {
   measureLocalBox,
   resolveSafePlacement,
 } from '../src/game/antiClipping';
-import { BackgroundMusicPlayer, WORLD_TRACKS } from '../src/game/music';
+import { BackgroundMusicPlayer, WORLD_SOUNDSCAPES } from '../src/game/music';
 import { GameState } from '../src/game/state';
 import { normalizeLoadedModel } from '../src/objects/assetLoader';
 import { ALL_OBJECT_SPECS, LEVELS } from '../src/objects/catalog';
@@ -175,19 +175,16 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     expect(center.z).toBeCloseTo(0, 3);
   });
 
-  it('stellt für alle 6 Welten eigene loopende Hintergrundmusik-Tracks ohne Fehler bereit', () => {
+  it('stellt für alle 6 Welten eigene generative Atmosphären-Soundscapes ohne Fehler bereit', () => {
     const player = new BackgroundMusicPlayer();
     for (const level of LEVELS) {
-      const track = WORLD_TRACKS[level.id];
-      expect(track).toBeDefined();
-      expect(track.bpm).toBeGreaterThan(60);
-      expect(track.totalSteps).toBeGreaterThanOrEqual(24);
-      expect(track.events.length).toBeGreaterThan(20);
-      for (const ev of track.events) {
-        expect(ev.step).toBeGreaterThanOrEqual(0);
-        expect(ev.step).toBeLessThan(track.totalSteps);
-        expect(ev.vel).toBeGreaterThan(0);
-      }
+      const soundscape = WORLD_SOUNDSCAPES[level.id];
+      expect(soundscape).toBeDefined();
+      expect(soundscape.chords.length).toBeGreaterThanOrEqual(5);
+      expect(soundscape.melodyScale.length).toBeGreaterThanOrEqual(7);
+      expect(soundscape.phrasePauseSec[0]).toBeGreaterThanOrEqual(3.5);
+      expect(soundscape.chordIntervalSec[0]).toBeGreaterThanOrEqual(8.0);
+      expect(soundscape.reverbWet).toBeGreaterThan(0.5);
       // Must work safely even without AudioContext in headless environments
       expect(() => player.playWorld(level.id)).not.toThrow();
     }
