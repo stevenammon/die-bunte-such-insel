@@ -33,6 +33,7 @@ import {
   pbrSurfaceMat,
   plushMat,
 } from './shared/materials';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 
 function createRealisticMushroom(scale = 1, capColor = 0xb83228): THREE.Group {
   const g = new THREE.Group();
@@ -377,19 +378,22 @@ export function buildMagicForestWorld(): BuiltWorld {
   treehouse.position.set(-1.6, getGroundY(-1.6, -3.4) - 0.1, -3.4);
   b.addObstacle('fairy-treehouse', treehouse, 0.35);
 
-  // Realistic Forest Mushrooms
+  // Realistic Forest Mushrooms & Fairytale Mushroom House (real CC0 sculpted GLBs live!)
   const m1 = createRealisticMushroom(1.15, 0xc92c28);
   m1.position.set(3.6, getGroundY(3.6, -2.5) - 0.06, -2.5);
   const mush1Box = b.addObstacle('giant-mushroom-1', m1, 0.18);
   b.addAnchor('mushroom-cap', 3.6, mush1Box.max.y, -2.5);
+  upgradePropWithScannedGltf('red_toadstool', m1, 2.32, 0.4, 0);
 
   const m2 = createRealisticMushroom(0.88, 0x9b4682);
   m2.position.set(-4.3, getGroundY(-4.3, 1.4) - 0.06, 1.4);
   b.addObstacle('giant-mushroom-2', m2, 0.14);
+  upgradePropWithScannedGltf('mushroom_house', m2, 2.55, 0.55, 0);
 
   const m3 = createRealisticMushroom(0.75, 0xd46a28);
   m3.position.set(4.5, getGroundY(4.5, 2.2) - 0.06, 2.2);
   b.addObstacle('giant-mushroom-3', m3, 0.12);
+  upgradePropWithScannedGltf('red_toadstool', m3, 2.2, -0.8, 0);
 
   // Refractive Quartz Crystal Cluster with cool turquoise PointLight
   const crystals = new THREE.Group();

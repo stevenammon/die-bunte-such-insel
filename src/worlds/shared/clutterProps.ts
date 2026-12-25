@@ -6,6 +6,7 @@ import {
   metalMat,
   pbrSurfaceMat,
 } from './materials';
+import { upgradePropWithScannedGltf } from './propAssets';
 
 /**
  * Generates a cleanly beveled box geometry (eliminates razor-sharp 90-degree CG edges)
@@ -120,16 +121,19 @@ export function createWoodenCrateStack(scale = 1): THREE.Group {
 
   const c1 = createFramedWoodenCrate(0.85, 0.72, 0.85, woodA, frameWood);
   c1.position.set(0, 0.36, 0);
+  upgradePropWithScannedGltf('wooden_crate', c1, 0.85, 0, -0.36);
   g.add(c1);
 
   const c2 = createFramedWoodenCrate(0.66, 0.58, 0.66, woodB, frameWood);
   c2.position.set(0.68, 0.29, 0.26);
   c2.rotation.y = 0.35;
+  upgradePropWithScannedGltf('wooden_crate', c2, 0.66, 0.35, -0.29);
   g.add(c2);
 
   const c3 = createFramedWoodenCrate(0.56, 0.52, 0.56, woodA, frameWood);
   c3.position.set(0.1, 0.98, 0.04);
   c3.rotation.y = -0.25;
+  upgradePropWithScannedGltf('wooden_crate', c3, 0.56, -0.25, -0.26);
   g.add(c3);
 
   g.scale.setScalar(scale);
@@ -296,6 +300,7 @@ export function createTreeStump(scale = 1): THREE.Group {
   g.add(top);
 
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf('tree_stump', g, 0.94, 0.3, 0);
   return g;
 }
 

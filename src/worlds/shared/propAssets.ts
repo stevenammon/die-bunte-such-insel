@@ -8,7 +8,19 @@ export type ScannedPropKey =
   | 'oak_barrel'
   | 'wood_bucket'
   | 'granite_boulder'
-  | 'pirate_cannon';
+  | 'pirate_cannon'
+  | 'palm_tree'
+  | 'pine_tree'
+  | 'snow_pine'
+  | 'oak_tree'
+  | 'mushroom_house'
+  | 'red_toadstool'
+  | 'tree_stump'
+  | 'wooden_crate'
+  | 'staghorn_coral'
+  | 'brain_coral'
+  | 'alpine_chalet'
+  | 'snow_igloo';
 
 const PROP_MANIFEST = propManifestData as Partial<Record<ScannedPropKey, string>>;
 const loader = new GLTFLoader();
@@ -37,7 +49,7 @@ function loadScannedPropTemplate(url: string): Promise<THREE.Group | null> {
 
 /**
  * Seamlessly swaps a procedural environmental prop group in-place with a real
- * CC0 Poly Haven photogrammetry glTF model in the browser while preserving
+ * CC0 photogrammetry/sculpted glTF/GLB model in the browser while preserving
  * deterministic synchronous Box3 geometry for headless tests & anti-clipping.
  */
 export function upgradePropWithScannedGltf(
@@ -57,9 +69,12 @@ export function upgradePropWithScannedGltf(
   void loadScannedPropTemplate(url).then((template) => {
     if (!template) return;
     const normalized = normalizeLoadedModel(template, targetSize, rotY, yOffset);
-    // Replace procedural fallback children with the scanned CC0 PBR mesh
-    while (container.children.length > 0) {
-      container.remove(container.children[0]);
+    // Replace procedural fallback meshes while preserving any attached PointLights
+    for (let i = container.children.length - 1; i >= 0; i--) {
+      const child = container.children[i];
+      if (!(child as THREE.Light).isLight) {
+        container.remove(child);
+      }
     }
     container.add(normalized);
     shadowDirtyListener?.();

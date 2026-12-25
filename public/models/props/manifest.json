@@ -3,5 +3,17 @@
   "oak_barrel": "./models/props/Barrel_01/Barrel_01_1k.gltf",
   "wood_bucket": "./models/props/wooden_bucket_01/wooden_bucket_01_1k.gltf",
   "granite_boulder": "./models/props/boulder_01/boulder_01_1k.gltf",
-  "pirate_cannon": "./models/props/cannon_01/cannon_01_1k.gltf"
+  "pirate_cannon": "./models/props/cannon_01/cannon_01_1k.gltf",
+  "palm_tree": "./models/props/glb/palm_tree.glb",
+  "pine_tree": "./models/props/glb/pine_tree.glb",
+  "snow_pine": "./models/props/glb/snow_pine.glb",
+  "oak_tree": "./models/props/island_tree_01/island_tree_01_1k.gltf",
+  "mushroom_house": "./models/props/glb/mushroom_house.glb",
+  "red_toadstool": "./models/props/glb/red_toadstool.glb",
+  "tree_stump": "./models/props/glb/tree_stump.glb",
+  "wooden_crate": "./models/props/glb/wooden_crate.glb",
+  "staghorn_coral": "./models/props/glb/staghorn_coral.glb",
+  "brain_coral": "./models/props/glb/brain_coral.glb",
+  "alpine_chalet": "./models/props/glb/alpine_chalet.glb",
+  "snow_igloo": "./models/props/glb/snow_igloo.glb"
 }

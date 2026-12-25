@@ -26,6 +26,7 @@ import {
   metalMat,
   pbrSurfaceMat,
 } from './shared/materials';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 
 export function buildSnowAlpsWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -135,6 +136,7 @@ export function buildSnowAlpsWorld(): BuiltWorld {
 
   chalet.position.set(-2.5, getGroundY(-2.5, -2.2) - 0.08, -2.2);
   chalet.rotation.y = 0.4;
+  upgradePropWithScannedGltf('alpine_chalet', chalet, 3.65, 0, 0);
   b.addObstacle('alpine-chalet', chalet);
 
   // Carved Snow-Block Igloo
@@ -155,6 +157,7 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   igloo.add(tunnel);
   igloo.position.set(3.2, getGroundY(3.2, -2.5) - 0.06, -2.5);
   igloo.rotation.y = -0.5;
+  upgradePropWithScannedGltf('snow_igloo', igloo, 2.75, 0, 0);
   b.addObstacle('igloo', igloo);
 
   // Weathered Wooden Trail Signpost (with snowflake crystal anchor on top)

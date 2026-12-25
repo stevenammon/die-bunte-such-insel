@@ -664,6 +664,7 @@ export function createPalmTree(scale = 1): THREE.Group {
   }
 
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf('palm_tree', g, 4.1, 0, 0);
   return g;
 }
 
@@ -951,6 +952,7 @@ export function createPineTree(
   }
 
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf(snowy ? 'snow_pine' : 'pine_tree', g, 3.85, 0, 0);
   return g;
 }
 
@@ -983,6 +985,7 @@ export function createOakTree(scale = 1, leafTint = 0x5c9646): THREE.Group {
   g.add(leavesMesh);
 
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf('oak_tree', g, 3.55, 0, 0);
   return g;
 }
 
@@ -1039,6 +1042,9 @@ export function createRock(scale = 1, tint = 0x9aa0a6): THREE.Group {
   mesh.position.y = 0.23;
   g.add(mesh);
   g.scale.setScalar(scale);
+  if (scale >= 0.72 && scale <= 1.15) {
+    upgradePropWithScannedGltf('granite_boulder', g, 1.38, (tint % 7) * 0.85, -0.05);
+  }
   return g;
 }
 

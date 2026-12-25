@@ -15,6 +15,7 @@ import {
   metalMat,
   pbrSurfaceMat,
 } from './shared/materials';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 
 function createCoralTree(color: number, scale = 1): THREE.Group {
   const g = new THREE.Group();
@@ -170,6 +171,13 @@ export function buildCoralReefWorld(): BuiltWorld {
     const coral = createCoralTree(coralPalette[i % coralPalette.length], s);
     coral.position.set(cx, getGroundY(cx, cz) - 0.08, cz);
     coral.rotation.y = i * 1.1;
+    upgradePropWithScannedGltf(
+      i % 2 === 0 ? 'staghorn_coral' : 'brain_coral',
+      coral,
+      i % 2 === 0 ? 1.85 : 1.45,
+      i * 0.7,
+      0,
+    );
     b.addObstacle(`reef-coral-${i}`, coral, 0.2);
   }
 
