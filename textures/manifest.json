@@ -1,0 +1,42 @@
+{
+  "grass": {
+    "map": "./textures/grass/grass_diff.jpg",
+    "normalMap": "./textures/grass/grass_nor.jpg",
+    "roughnessMap": "./textures/grass/grass_rough.jpg"
+  },
+  "sand": {
+    "map": "./textures/sand/sand_diff.jpg",
+    "normalMap": "./textures/sand/sand_nor.jpg",
+    "roughnessMap": "./textures/sand/sand_rough.jpg"
+  },
+  "cobble": {
+    "map": "./textures/cobble/cobble_diff.jpg",
+    "normalMap": "./textures/cobble/cobble_nor.jpg",
+    "roughnessMap": "./textures/cobble/cobble_rough.jpg"
+  },
+  "stone": {
+    "map": "./textures/stone/stone_diff.jpg",
+    "normalMap": "./textures/stone/stone_nor.jpg",
+    "roughnessMap": "./textures/stone/stone_rough.jpg"
+  },
+  "rock": {
+    "map": "./textures/rock/rock_diff.jpg",
+    "normalMap": "./textures/rock/rock_nor.jpg",
+    "roughnessMap": "./textures/rock/rock_rough.jpg"
+  },
+  "wood": {
+    "map": "./textures/wood/wood_diff.jpg",
+    "normalMap": "./textures/wood/wood_nor.jpg",
+    "roughnessMap": "./textures/wood/wood_rough.jpg"
+  },
+  "bark": {
+    "map": "./textures/bark/bark_diff.jpg",
+    "normalMap": "./textures/bark/bark_nor.jpg",
+    "roughnessMap": "./textures/bark/bark_rough.jpg"
+  },
+  "snow": {
+    "map": "./textures/snow/snow_diff.jpg",
+    "normalMap": "./textures/snow/snow_nor.jpg",
+    "roughnessMap": "./textures/snow/snow_rough.jpg"
+  }
+}
