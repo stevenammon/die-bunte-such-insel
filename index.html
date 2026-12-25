@@ -7,19 +7,21 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
     <title>Die bunte Such-Insel – 3D Wimmelspiel</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>"
-    />
+    <meta name="theme-color" content="#0ea5e9" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-BUi15dOR.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-c7TTmuOb.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-CNvTHf8u.css">
+    <script type="module" crossorigin src="./assets/index-BGz8p8PW.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-CsVW0ZJu.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-BRkQpCTe.css">
   </head>
   <body>
     <!-- Sichtbares Fehlerbanner (nur bei WebGL-/Laufzeitproblemen) -->
@@ -68,6 +70,15 @@
       <button type="button" class="toy-btn btn-reset" id="btn-reset">🔄 Neu</button>
       <button
         type="button"
+        class="toy-btn btn-album"
+        id="btn-album"
+        aria-label="Schatz-Album öffnen"
+        title="Mein Schatz-Album"
+      >
+        🏆
+      </button>
+      <button
+        type="button"
         class="toy-btn btn-time"
         id="btn-time"
         aria-label="Tageszeit wechseln"
@@ -86,6 +97,15 @@
       </button>
       <button
         type="button"
+        class="toy-btn btn-settings"
+        id="btn-settings"
+        aria-label="Einstellungen öffnen"
+        title="Lautstärke & Einstellungen"
+      >
+        ⚙️
+      </button>
+      <button
+        type="button"
         class="toy-btn btn-sound"
         id="btn-sound"
         aria-label="Ton umschalten"
@@ -97,11 +117,11 @@
     <!-- Start-Overlay -->
     <div class="overlay" id="start-overlay">
       <div class="modal-card">
-        <div class="modal-emoji">🏝️🏰❄️</div>
+        <div class="modal-emoji">🏝️🦕🐠</div>
         <h1 class="modal-title">Die bunte Such-Insel</h1>
         <p class="modal-subtitle">
-          Drehe die 6 bunten 3D-Welten mit dem Finger oder der Maus und finde alle
-          <strong>64 versteckten Schätze</strong>!
+          Entdecke <strong>9 bunte 3D-Welten</strong>, öffne raschelnde Verstecke und finde alle
+          <strong>94 Schätze</strong> + 9 geheime Gold-Eier!
         </p>
         <div
           class="diff-toggle modal-diff"
@@ -133,12 +153,67 @@
         <div class="modal-emoji">🗺️</div>
         <h2 class="modal-title">Wähle deine Welt</h2>
         <p class="modal-subtitle">
-          In welcher der 6 3D-Welten möchtest du jetzt suchen?
+          In welcher der 9 3D-Welten möchtest du jetzt auf Schatzsuche gehen?
         </p>
         <div class="level-grid" id="modal-level-grid"></div>
         <button type="button" class="toy-btn btn-reset" id="btn-close-levels">
           Zurück zum Spiel
         </button>
+      </div>
+    </div>
+
+    <!-- Schatz-Album Overlay -->
+    <div class="overlay hidden" id="album-overlay">
+      <div class="modal-card modal-wide">
+        <div class="modal-emoji">🏆✨</div>
+        <h2 class="modal-title">Mein Schatz-Album</h2>
+        <p class="modal-subtitle" id="album-summary">
+          Tippe auf deine gefundenen Schätze, um sie anzuhören!
+        </p>
+        <div class="album-list" id="album-list"></div>
+        <button type="button" class="toy-btn btn-reset" id="btn-close-album">
+          Zurück zum Spiel
+        </button>
+      </div>
+    </div>
+
+    <!-- Eltern-Einstellungen Overlay -->
+    <div class="overlay hidden" id="settings-overlay">
+      <div class="modal-card">
+        <div class="modal-emoji">⚙️🎚️</div>
+        <h2 class="modal-title">Einstellungen</h2>
+        <p class="modal-subtitle">
+          Passe Musik, Stimme und Effekte ganz nach Wunsch an.
+        </p>
+        <div class="settings-panel">
+          <label class="settings-row">
+            <span>🎵 Musik & Natur</span>
+            <input type="range" id="vol-music" min="0" max="100" value="85" />
+            <span class="vol-val" id="vol-music-val">85%</span>
+          </label>
+          <label class="settings-row">
+            <span>🗣️ Vorlese-Stimme</span>
+            <input type="range" id="vol-voice" min="0" max="100" value="100" />
+            <span class="vol-val" id="vol-voice-val">100%</span>
+          </label>
+          <label class="settings-row">
+            <span>🔔 Geräusche & Effekte</span>
+            <input type="range" id="vol-sfx" min="0" max="100" value="100" />
+            <span class="vol-val" id="vol-sfx-val">100%</span>
+          </label>
+          <label class="settings-check">
+            <input type="checkbox" id="chk-profi-sound" checked />
+            <span>🔊 Geräusch-Tipp beim Antippen im Profi-Modus</span>
+          </label>
+        </div>
+        <div class="win-actions" style="margin-top: 16px;">
+          <button type="button" class="toy-btn btn-reset" id="btn-close-settings">
+            Fertig
+          </button>
+          <button type="button" class="toy-btn btn-danger-soft" id="btn-clear-progress">
+            🗑️ Fortschritt löschen
+          </button>
+        </div>
       </div>
     </div>
 
@@ -151,6 +226,9 @@
         <div class="win-actions">
           <button type="button" class="toy-btn btn-green" id="btn-next-level">
             Nächstes Level! 🚀
+          </button>
+          <button type="button" class="toy-btn btn-album" id="btn-win-album">
+            🏆 Schatz-Album
           </button>
           <button type="button" class="toy-btn btn-level" id="btn-win-levels">
             Alle Welten
