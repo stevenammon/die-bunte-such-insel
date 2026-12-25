@@ -255,10 +255,12 @@ export function createStarGeometry(
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.045,
-    bevelSize: 0.032,
-    bevelSegments: 3,
+    bevelThickness: 0.065,
+    bevelSize: 0.042,
+    bevelSegments: 5,
+    curveSegments: 8,
   });
   geo.center();
+  geo.computeVertexNormals();
   return geo;
 }

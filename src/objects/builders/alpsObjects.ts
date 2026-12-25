@@ -223,23 +223,76 @@ export const ALPS_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 49. Blaue Ski – lacquered carbon-fiberglass alpine skis */
+  /** 49. Blaue Ski – carved alpine skis with upturned tips, step-in bindings & crossed poles */
   skis: () => {
     const g = new THREE.Group();
     const blue = clearcoatMat(0x1e4c8a, 0.16, 0.35);
     const stripe = metalMat(0xdca832, 0.22);
+    const steel = metalMat(0x28313e, 0.3);
+    const gripMat = pbrSurfaceMat('bark', { tint: 0x1e293b, roughness: 0.78 });
+
+    // Side-profile curved ski shape extruded across width for an authentic upturned tip
+    const skiShape = new THREE.Shape();
+    skiShape.moveTo(-0.014, 0.0);
+    skiShape.lineTo(0.014, 0.0);
+    skiShape.lineTo(0.016, 0.76);
+    skiShape.quadraticCurveTo(0.022, 0.9, 0.085, 0.98);
+    skiShape.quadraticCurveTo(0.078, 1.0, 0.056, 0.99);
+    skiShape.quadraticCurveTo(0.0, 0.91, -0.014, 0.76);
+    skiShape.closePath();
+
+    const skiGeo = new THREE.ExtrudeGeometry(skiShape, {
+      depth: 0.105,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.01,
+      bevelSegments: 3,
+      curveSegments: 10,
+    });
+    skiGeo.translate(0, 0, -0.0525);
+    skiGeo.rotateY(Math.PI / 2);
 
     for (const s of [-1, 1]) {
       const ski = new THREE.Group();
-      const board = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.96, 0.05), blue);
-      board.position.y = 0.48;
+      const board = new THREE.Mesh(skiGeo, blue);
       ski.add(board);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.06), stripe);
-      band.position.y = 0.62;
+
+      // Gold racing chevron & metallic edge stripes
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.16, 0.044), stripe);
+      band.position.set(0, 0.66, 0.004);
       ski.add(band);
-      ski.position.x = s * 0.12;
-      ski.rotation.z = s * 0.16;
+
+      // Step-in ski binding (toe piece, heel piece, base plate)
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.26, 0.03), steel);
+      plate.position.set(0, 0.44, 0.024);
+      ski.add(plate);
+      const toeBind = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.06, 12), steel);
+      toeBind.rotation.x = Math.PI / 2;
+      toeBind.position.set(0, 0.54, 0.045);
+      ski.add(toeBind);
+      const heelBind = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.08, 0.055), stripe);
+      heelBind.position.set(0, 0.34, 0.044);
+      ski.add(heelBind);
+
+      ski.position.x = s * 0.11;
+      ski.rotation.z = s * 0.14;
       g.add(ski);
+
+      // Crossed ski pole with grip & round snow basket
+      const pole = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.009, 0.88, 10), steel);
+      shaft.position.y = 0.44;
+      pole.add(shaft);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.14, 12), gripMat);
+      handle.position.y = 0.86;
+      pole.add(handle);
+      const basket = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.01, 8, 14), stripe);
+      basket.rotation.x = Math.PI / 2;
+      basket.position.y = 0.1;
+      pole.add(basket);
+      pole.position.set(s * 0.19, 0, -0.04);
+      pole.rotation.z = -s * 0.24;
+      g.add(pole);
     }
     return g;
   },
@@ -288,19 +341,74 @@ export const ALPS_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 51. Eiskristall – refractive crystal ice star */
+  /** 51. Eiskristall – multi-faceted dendritic 6-pointed ice crystal star */
   snowflake: () => {
     const g = new THREE.Group();
     const ice = glassMat(0x9ee0ff, 0.78, 0.04);
-    for (let i = 0; i < 3; i++) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.075, 0.075), ice);
-      bar.position.y = 0.42;
-      bar.rotation.z = (i * Math.PI) / 3;
-      g.add(bar);
+    const frostGlow = glowMat(0xe0f2fe, 0.7);
+    const cy = 0.44;
+
+    // Beveled hexagonal crystal centerplate
+    const hexShape = new THREE.Shape();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const x = Math.cos(a) * 0.14;
+      const y = Math.sin(a) * 0.14;
+      if (i === 0) hexShape.moveTo(x, y);
+      else hexShape.lineTo(x, y);
     }
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), ice);
-    core.position.y = 0.42;
+    hexShape.closePath();
+    const hexGeo = new THREE.ExtrudeGeometry(hexShape, {
+      depth: 0.044,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.016,
+      bevelSegments: 3,
+    });
+    hexGeo.translate(0, 0, -0.022);
+    const hexMesh = new THREE.Mesh(hexGeo, ice);
+    hexMesh.position.y = cy;
+    g.add(hexMesh);
+
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), frostGlow);
+    core.scale.set(1, 1, 0.55);
+    core.position.y = cy;
     g.add(core);
+
+    // 6 radial crystal arms with dendritic side chevrons and diamond crystal tips
+    const armGeo = new THREE.CylinderGeometry(0.02, 0.028, 0.36, 8);
+    const branchGeo = new THREE.CylinderGeometry(0.014, 0.018, 0.14, 6);
+    const tipGeo = new THREE.OctahedronGeometry(0.052, 0);
+
+    for (let i = 0; i < 6; i++) {
+      const armGrp = new THREE.Group();
+      armGrp.position.y = cy;
+      armGrp.rotation.z = (i * Math.PI) / 3;
+
+      const arm = new THREE.Mesh(armGeo, ice);
+      arm.position.y = 0.21;
+      armGrp.add(arm);
+
+      for (const s of [-1, 1]) {
+        const b1 = new THREE.Mesh(branchGeo, ice);
+        b1.position.set(s * 0.055, 0.22, 0);
+        b1.rotation.z = -s * 0.85;
+        armGrp.add(b1);
+
+        const b2 = new THREE.Mesh(branchGeo, ice);
+        b2.scale.setScalar(0.75);
+        b2.position.set(s * 0.042, 0.32, 0);
+        b2.rotation.z = -s * 0.85;
+        armGrp.add(b2);
+      }
+
+      const tip = new THREE.Mesh(tipGeo, frostGlow);
+      tip.scale.set(0.85, 1.35, 0.6);
+      tip.position.y = 0.41;
+      armGrp.add(tip);
+
+      g.add(armGrp);
+    }
     return g;
   },
 

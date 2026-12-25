@@ -218,22 +218,51 @@ export const FOREST_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 26. Zauberstab – fairy wand with beveled golden star tip */
+  /** 26. Zauberstab – sculpted fairy wand with spiraling gold filigree, crystal pommel & jeweled star tip */
   wand: () => {
     const g = new THREE.Group();
-    const stick = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.055, 0.78, 10),
-      glossMat(0xec4899),
-    );
-    stick.position.y = 0.39;
-    g.add(stick);
+    const wood = glossMat(0xdb2777);
+    const gold = metalMat(0xfacc15, 0.18);
+    const starGlow = glowMat(0xfde047, 0.85);
 
-    const star = new THREE.Mesh(
-      createStarGeometry(5, 0.28, 0.12, 0.1),
-      glowMat(0xfacc15, 0.75),
-    );
-    star.position.y = 0.92;
+    // Lathe-turned sculpted wand shaft with ornamental handle swell
+    const shaftPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.065, 0.05),
+      new THREE.Vector2(0.044, 0.12),
+      new THREE.Vector2(0.058, 0.24),
+      new THREE.Vector2(0.042, 0.38),
+      new THREE.Vector2(0.032, 0.68),
+      new THREE.Vector2(0.056, 0.75),
+      new THREE.Vector2(0.036, 0.79),
+    ];
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(shaftPts, 18), wood));
+
+    // Spiraling golden filigree ribbon coiling up the shaft
+    const spiralPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      const angle = t * Math.PI * 6;
+      const r = 0.055 - t * 0.015;
+      spiralPts.push(new THREE.Vector3(Math.cos(angle) * r, 0.14 + t * 0.58, Math.sin(angle) * r));
+    }
+    const spiralCurve = new THREE.CatmullRomCurve3(spiralPts);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(spiralCurve, 32, 0.012, 8, false), gold));
+
+    // Collar crown cradling the star
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.018, 10, 18), gold);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.76;
+    g.add(collar);
+
+    // Beveled glowing golden star + pink crystal centerpiece
+    const star = new THREE.Mesh(createStarGeometry(5, 0.28, 0.125, 0.095), starGlow);
+    star.position.y = 0.94;
     g.add(star);
+
+    const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 1), glowMat(0xf472b6, 1.1));
+    gem.position.set(0, 0.94, 0);
+    g.add(gem);
     return g;
   },
 

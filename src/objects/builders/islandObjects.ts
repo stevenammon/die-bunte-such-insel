@@ -335,15 +335,28 @@ export const ISLAND_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 7. Goldstern – cast solid polished gold 5-point star */
+  /** 7. Goldstern – cast solid polished gold 5-point star with inlaid medallion bezel */
   star: () => {
     const g = new THREE.Group();
-    const starMesh = new THREE.Mesh(
-      createStarGeometry(5, 0.44, 0.2, 0.14),
-      metalMat(0xe5b83b, 0.18),
-    );
+    const gold = metalMat(0xe5b83b, 0.16);
+    const brightGold = metalMat(0xfde047, 0.12);
+    const gemMat = glowMat(0xfffbeb, 0.65);
+
+    const starMesh = new THREE.Mesh(createStarGeometry(5, 0.44, 0.2, 0.13), gold);
     starMesh.position.y = 0.44;
     g.add(starMesh);
+
+    // Double-sided raised medallion bezel & polished crystal center
+    for (const sz of [-1, 1]) {
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.024, 10, 22), brightGold);
+      bezel.position.set(0, 0.44, sz * 0.078);
+      g.add(bezel);
+
+      const jewel = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 1), gemMat);
+      jewel.scale.set(1, 1, 0.48);
+      jewel.position.set(0, 0.44, sz * 0.082);
+      g.add(jewel);
+    }
     return g;
   },
 

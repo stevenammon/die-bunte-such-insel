@@ -50,5 +50,53 @@
   "milkcan": {
     "url": "./models/metal_jug/metal_jug_1k.gltf",
     "rotY": 0.1
+  },
+  "knight": {
+    "url": "./models/kite_shield/kite_shield_1k.gltf",
+    "targetSize": 0.92,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "lute": {
+    "url": "./models/Ukulele_01/Ukulele_01_1k.gltf",
+    "targetSize": 0.95,
+    "rotY": 0.3,
+    "yOffset": 0.0
+  },
+  "fernleaf": {
+    "url": "./models/fern_02/fern_02_1k.gltf",
+    "targetSize": 0.95,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "spellbook": {
+    "url": "./models/book_encyclopedia_set_01/book_encyclopedia_set_01_1k.gltf",
+    "targetSize": 0.72,
+    "rotY": 0.25,
+    "yOffset": 0.0
+  },
+  "mug": {
+    "url": "./models/tea_set_01/tea_set_01_1k.gltf",
+    "targetSize": 0.74,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "mitten": {
+    "url": "./models/garden_gloves_01/garden_gloves_01_1k.gltf",
+    "targetSize": 0.78,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "potion": {
+    "url": "./models/chemistry_set/chemistry_set_1k.gltf",
+    "targetSize": 0.82,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "meteor": {
+    "url": "./models/rock_07/rock_07_1k.gltf",
+    "targetSize": 0.85,
+    "rotY": 0.0,
+    "yOffset": 0.0
   }
 }

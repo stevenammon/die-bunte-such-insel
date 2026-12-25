@@ -286,24 +286,59 @@ export const REEF_OBJECT_BUILDERS: ObjectBuilderMap = {
 
   seacrown: () => {
     const g = new THREE.Group();
-    const gold = metalMat(0xfacc15, 0.22);
+    const gold = metalMat(0xfacc15, 0.18);
+    const pearl = clearcoatMat(0xf8fafc, 0.14, 0.08);
     const gem = glowMat(0x38bdf8, 1.4);
 
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.62, 10), gold);
-    shaft.position.y = 0.31;
-    g.add(shaft);
+    // Lathe-turned royal trident shaft with decorative rings and finial base
+    const shaftPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.068, 0.05),
+      new THREE.Vector2(0.036, 0.11),
+      new THREE.Vector2(0.042, 0.42),
+      new THREE.Vector2(0.075, 0.48),
+      new THREE.Vector2(0.048, 0.54),
+      new THREE.Vector2(0.072, 0.58),
+      new THREE.Vector2(0.0, 0.6),
+    ];
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(shaftPts, 18), gold));
 
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.06), gold);
-    bar.position.y = 0.56;
-    g.add(bar);
+    // Graceful sweeping curved outer trident prongs via TubeGeometry
+    for (const s of [-1, 1]) {
+      const prongCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.52, 0),
+        new THREE.Vector3(s * 0.14, 0.55, 0),
+        new THREE.Vector3(s * 0.22, 0.68, 0),
+        new THREE.Vector3(s * 0.19, 0.84, 0),
+      ]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(prongCurve, 14, 0.026, 10, false), gold));
 
-    for (const px of [-0.18, 0, 0.18]) {
-      const prong = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.28, 8), gold);
-      prong.position.set(px, 0.72 + (px === 0 ? 0.06 : 0), 0);
-      g.add(prong);
+      const sideTip = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.14, 12), gold);
+      sideTip.position.set(s * 0.19, 0.89, 0);
+      sideTip.rotation.z = s * 0.15;
+      g.add(sideTip);
+
+      // Decorative pearl stud at curve elbow
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), pearl);
+      stud.position.set(s * 0.16, 0.56, 0.028);
+      g.add(stud);
     }
-    const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), gem);
-    jewel.position.set(0, 0.56, 0.05);
+
+    // Central spearhead prong
+    const centerStem = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.036, 0.24, 14), gold);
+    centerStem.position.y = 0.68;
+    g.add(centerStem);
+    const centerTip = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.2, 12), gold);
+    centerTip.position.y = 0.89;
+    g.add(centerTip);
+
+    // Filigree bezel ring + glowing turquoise ocean gem
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.022, 10, 18), gold);
+    bezel.position.set(0, 0.55, 0.045);
+    g.add(bezel);
+    const jewel = new THREE.Mesh(new THREE.IcosahedronGeometry(0.078, 1), gem);
+    jewel.scale.set(1, 1.18, 0.62);
+    jewel.position.set(0, 0.55, 0.05);
     g.add(jewel);
     return g;
   },
@@ -331,11 +366,32 @@ export const REEF_OBJECT_BUILDERS: ObjectBuilderMap = {
 
   coralstar: () => {
     const g = new THREE.Group();
-    const coralMat = pbrSurfaceMat('stone', { tint: 0xfb7185, roughness: 0.65 });
-    const star = new THREE.Mesh(createStarGeometry(5, 0.36, 0.16, 0.12), coralMat);
+    const coralMat = pbrSurfaceMat('stone', { tint: 0xfb7185, roughness: 0.62, normalScale: 1.0 });
+    const noduleMat = clearcoatMat(0xfda4af, 0.35, 0.08);
+
+    const star = new THREE.Mesh(createStarGeometry(5, 0.38, 0.165, 0.11), coralMat);
     star.rotation.x = -Math.PI / 2;
-    star.position.y = 0.12;
+    star.position.y = 0.085;
     g.add(star);
+
+    // Organic raised calcified nodules (tubercles) radiating down each of the 5 arms
+    const centerBead = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), noduleMat);
+    centerBead.scale.set(1, 0.65, 1);
+    centerBead.position.y = 0.16;
+    g.add(centerBead);
+
+    const beadGeo = new THREE.SphereGeometry(0.028, 10, 8);
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
+      for (let k = 1; k <= 4; k++) {
+        const dist = 0.075 * k;
+        const sc = 1.15 - k * 0.18;
+        const bead = new THREE.Mesh(beadGeo, noduleMat);
+        bead.scale.set(sc, sc * 0.7, sc);
+        bead.position.set(Math.cos(a) * dist, 0.155 - k * 0.008, -Math.sin(a) * dist);
+        g.add(bead);
+      }
+    }
     return g;
   },
 };

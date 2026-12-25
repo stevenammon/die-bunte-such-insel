@@ -223,55 +223,157 @@ export const SPACE_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 40. Kristall – faceted glowing pink/cyan space gem */
+  /** 40. Kristall – multi-shard faceted quartz cluster on mineral basalt base */
   crystal: () => {
     const g = new THREE.Group();
-    const main = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), glowMat(0xec4899, 0.9));
-    main.scale.set(0.75, 1.45, 0.75);
-    main.position.y = 0.46;
-    g.add(main);
+    const baseMat = matteMat(0x334155);
+    const pinkGem = glowMat(0xec4899, 0.95);
+    const cyanGem = glowMat(0x38bdf8, 0.9);
+    const goldRim = metalMat(0xe2e8f0, 0.22);
 
-    const side = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), glowMat(0x38bdf8, 0.85));
-    side.scale.set(0.7, 1.35, 0.7);
-    side.position.set(0.22, 0.28, 0.08);
-    side.rotation.z = -0.35;
-    g.add(side);
+    const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 1), baseMat);
+    base.scale.set(1.25, 0.46, 1.15);
+    base.position.y = 0.12;
+    g.add(base);
+
+    const shards: [number, number, number, number, number, number, number, boolean][] = [
+      [0, 0.46, 0, 0.16, 0.72, 0.05, 0.04, true],
+      [0.2, 0.34, 0.09, 0.11, 0.52, -0.34, 0.14, false],
+      [-0.19, 0.32, 0.06, 0.105, 0.48, 0.32, 0.12, false],
+      [0.05, 0.3, -0.18, 0.1, 0.44, -0.12, -0.36, true],
+      [-0.12, 0.26, -0.14, 0.085, 0.38, 0.28, -0.26, false],
+    ];
+    for (const [x, y, z, r, h, rz, rx, isPink] of shards) {
+      const shard = new THREE.Group();
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.85, r, h * 0.72, 6),
+        isPink ? pinkGem : cyanGem,
+      );
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(r * 0.85, h * 0.34, 6),
+        isPink ? pinkGem : cyanGem,
+      );
+      tip.position.y = h * 0.52;
+      shard.add(shaft, tip);
+      shard.position.set(x, y, z);
+      shard.rotation.set(rx, x * 2.5, rz);
+      g.add(shard);
+    }
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.024, 10, 24), goldRim);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.15;
+    g.add(ring);
     return g;
   },
 
-  /** 41. Laser – colorful retro toy raygun */
+  /** 41. Laser – sculpted retro sci-fi blaster with cooling fins & glowing plasma core */
   laser: () => {
     const g = new THREE.Group();
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.68, 12), glossMat(0xef4444));
-    barrel.rotation.z = Math.PI / 2;
-    barrel.position.set(0.1, 0.34, 0);
+    const red = glossMat(0xef4444);
+    const chrome = metalMat(0xe2e8f0, 0.18);
+    const gold = glossMat(0xfacc15);
+    const plasma = glowMat(0x38bdf8, 1.2);
+
+    // Tapered lathe-turned raygun barrel
+    const barrelPts = [
+      new THREE.Vector2(0.01, -0.3),
+      new THREE.Vector2(0.11, -0.26),
+      new THREE.Vector2(0.13, -0.05),
+      new THREE.Vector2(0.1, 0.18),
+      new THREE.Vector2(0.065, 0.38),
+      new THREE.Vector2(0.095, 0.44),
+      new THREE.Vector2(0.01, 0.46),
+    ];
+    const barrel = new THREE.Mesh(new THREE.LatheGeometry(barrelPts, 20), red);
+    barrel.rotation.z = -Math.PI / 2;
+    barrel.position.set(0.06, 0.36, 0);
     g.add(barrel);
 
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.12), glossMat(0xfacc15));
-    handle.position.set(-0.18, 0.17, 0);
-    handle.rotation.z = -0.22;
-    g.add(handle);
+    // Three chrome cooling rings along barrel
+    for (const rx of [0.06, 0.18, 0.3]) {
+      const fin = new THREE.Mesh(new THREE.TorusGeometry(0.115 - rx * 0.12, 0.022, 10, 20), chrome);
+      fin.rotation.y = Math.PI / 2;
+      fin.position.set(rx, 0.36, 0);
+      g.add(fin);
+    }
 
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), glowMat(0x38bdf8, 1.1));
-    tip.position.set(0.46, 0.34, 0);
+    // Ergonomic sculpted grip & trigger guard
+    const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.22, 8, 12), gold);
+    grip.position.set(-0.18, 0.17, 0);
+    grip.rotation.z = -0.26;
+    g.add(grip);
+
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 8, 16, Math.PI), chrome);
+    guard.rotation.z = Math.PI;
+    guard.position.set(-0.04, 0.25, 0);
+    g.add(guard);
+
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.24, 12), chrome);
+    scope.rotation.z = Math.PI / 2;
+    scope.position.set(0.02, 0.51, 0);
+    g.add(scope);
+
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 12), plasma);
+    tip.position.set(0.52, 0.36, 0);
     g.add(tip);
     return g;
   },
 
-  /** 42. Mond-Flagge – planted space mission flag with star */
+  /** 42. Mond-Flagge – Apollo-style wavy space mission flag on telescopic mast */
   flag: () => {
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.05, 8), metalMat(0xe2e8f0));
-    pole.position.y = 0.525;
+    const steel = metalMat(0xe2e8f0, 0.2);
+    const gold = metalMat(0xfacc15, 0.22);
+
+    const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.06, 18), steel);
+    basePlate.position.y = 0.03;
+    g.add(basePlate);
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.038, 1.08, 12), steel);
+    pole.position.y = 0.54;
     g.add(pole);
 
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.04), glossMat(0xef4444));
-    banner.position.set(0.29, 0.84, 0);
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 10), steel);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0.31, 1.04, 0);
+    g.add(topBar);
+
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), gold);
+    finial.position.y = 1.1;
+    g.add(finial);
+
+    // Sculpted wavy corrugated flag cloth (double-sided so it reads cleanly from 360 degrees!)
+    const clothGeo = new THREE.PlaneGeometry(0.58, 0.38, 14, 6);
+    const pos = clothGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i); // -0.29..+0.29
+      const t = (x + 0.29) / 0.58;
+      pos.setZ(i, Math.sin(t * Math.PI * 2.5) * 0.048 * t);
+    }
+    clothGeo.computeVertexNormals();
+    const banner = new THREE.Mesh(
+      clothGeo,
+      toyMat(0xef4444, { roughness: 0.48, side: THREE.DoubleSide }),
+    );
+    banner.position.set(0.31, 0.84, 0);
     g.add(banner);
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.05), glossMat(0xfacc15));
-    stripe.position.set(0.29, 0.84, 0);
+    const stripeGeo = new THREE.PlaneGeometry(0.58, 0.11, 14, 2);
+    const sPos = stripeGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < sPos.count; i++) {
+      const x = sPos.getX(i);
+      const t = (x + 0.29) / 0.58;
+      sPos.setZ(i, Math.sin(t * Math.PI * 2.5) * 0.048 * t + 0.008);
+    }
+    stripeGeo.computeVertexNormals();
+    const stripe = new THREE.Mesh(
+      stripeGeo,
+      toyMat(0xfacc15, { roughness: 0.38, side: THREE.DoubleSide }),
+    );
+    stripe.position.set(0.31, 0.84, 0);
     g.add(stripe);
+
     return g;
   },
 };

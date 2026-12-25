@@ -215,33 +215,69 @@ export const PIRATE_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 15. Flaschenpost – blown refractive sea-glass bottle with cork & linen parchment */
+  /** 15. Flaschenpost – blown refractive sea-glass bottle with rolled lip, cork & miniature ship/scroll */
   shipbottle: () => {
     const g = new THREE.Group();
-    const glass = glassMat(0x4ea89c, 0.46, 0.05);
+    const glass = glassMat(0x4ea89c, 0.44, 0.04);
+    const corkMat = pbrSurfaceMat('bark', { tint: 0xb68a5c, normalScale: 1.2 });
+    const woodMat = pbrSurfaceMat('wood', { tint: 0x6b3f20 });
+    const sailMat = pbrSurfaceMat('fabric', { tint: 0xf4ecd8 });
+    const ropeMat = pbrSurfaceMat('bark', { tint: 0xc8a46e, roughness: 0.9 });
 
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.56, 22), glass);
-    body.position.y = 0.28;
-    g.add(body);
+    // Smooth blown glass profile with indented punt, sloped shoulders, and rolled lip
+    const bottlePts = [
+      new THREE.Vector2(0.0, 0.02),
+      new THREE.Vector2(0.21, 0.0),
+      new THREE.Vector2(0.245, 0.05),
+      new THREE.Vector2(0.235, 0.46),
+      new THREE.Vector2(0.2, 0.56),
+      new THREE.Vector2(0.105, 0.66),
+      new THREE.Vector2(0.092, 0.8),
+      new THREE.Vector2(0.118, 0.835),
+      new THREE.Vector2(0.095, 0.86),
+    ];
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(bottlePts, 28), glass));
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.14, 0.26, 18), glass);
-    neck.position.y = 0.68;
-    g.add(neck);
+    // Hemp twine wrapped around the bottle neck
+    for (let i = 0; i < 2; i++) {
+      const twine = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.015, 8, 18), ropeMat);
+      twine.rotation.x = Math.PI / 2;
+      twine.position.y = 0.72 + i * 0.032;
+      g.add(twine);
+    }
 
-    const cork = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.08, 0.14, 14),
-      pbrSurfaceMat('bark', { tint: 0xb68a5c, normalScale: 1.2 }),
-    );
-    cork.position.y = 0.85;
-    g.add(cork);
+    // Tapered natural cork stopper
+    const corkPts = [
+      new THREE.Vector2(0.0, 0.8),
+      new THREE.Vector2(0.075, 0.8),
+      new THREE.Vector2(0.096, 0.93),
+      new THREE.Vector2(0.088, 0.955),
+      new THREE.Vector2(0.0, 0.96),
+    ];
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(corkPts, 16), corkMat));
 
-    const scroll = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.075, 0.075, 0.44, 12),
-      pbrSurfaceMat('fabric', { tint: 0xeee2c4 }),
-    );
-    scroll.position.y = 0.32;
-    scroll.rotation.z = 0.22;
+    // Rolled parchment message + miniature wooden brigantine inside
+    const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.42, 16), sailMat);
+    scroll.position.set(-0.06, 0.28, 0);
+    scroll.rotation.z = 0.24;
     g.add(scroll);
+    const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.012, 8, 14), clearcoatMat(0xb91c1c, 0.22));
+    ribbon.position.set(-0.06, 0.28, 0);
+    ribbon.rotation.set(Math.PI / 2, 0.24, 0);
+    g.add(ribbon);
+
+    // Tiny wooden ship hull & mast beside the message
+    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.14, 8, 12), woodMat);
+    hull.rotation.z = Math.PI / 2;
+    hull.scale.set(1, 0.65, 0.72);
+    hull.position.set(0.06, 0.13, 0.04);
+    g.add(hull);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.26, 8), woodMat);
+    mast.position.set(0.06, 0.27, 0.04);
+    g.add(mast);
+    const sail = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.15, 10, 1, true, -0.7, 1.4), sailMat);
+    sail.position.set(0.04, 0.29, 0.04);
+    g.add(sail);
     return g;
   },
 
@@ -281,35 +317,86 @@ export const PIRATE_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 17. Fernrohr – brass & leather nautical spyglass */
+  /** 17. Fernrohr – 4-stage telescoping brass & leather nautical spyglass on hardwood tripod */
   spyglass: () => {
     const g = new THREE.Group();
-    const brass = metalMat(0xc89a34, 0.2);
-    const leather = pbrSurfaceMat('bark', { tint: 0x6b4428, normalScale: 0.9, roughness: 0.72 });
+    const brass = metalMat(0xd4a438, 0.18);
+    const darkBrass = metalMat(0x9a7220, 0.28);
+    const leather = pbrSurfaceMat('bark', { tint: 0x6b4428, normalScale: 1.0, roughness: 0.72 });
+    const wood = pbrSurfaceMat('wood', { tint: 0x5c3c24 });
 
     const tube = new THREE.Group();
-    const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.42, 20), leather);
+    // Main leather-wrapped outer barrel
+    const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.112, 0.36, 24), leather);
     seg1.rotation.z = Math.PI / 2;
     seg1.position.x = 0.2;
     tube.add(seg1);
 
-    const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.38, 20), brass);
+    // Objective brass hood & stepped draw tubes
+    const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.132, 0.09, 24), brass);
+    hood.rotation.z = Math.PI / 2;
+    hood.position.x = 0.41;
+    tube.add(hood);
+
+    const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.088, 0.22, 22), brass);
     seg2.rotation.z = Math.PI / 2;
-    seg2.position.x = -0.16;
+    seg2.position.x = -0.07;
     tube.add(seg2);
 
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 20), glassMat(0x52a8d8, 0.65, 0.04));
-    lens.rotation.z = Math.PI / 2;
-    lens.position.x = 0.42;
+    const seg3 = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.068, 0.18, 20), brass);
+    seg3.rotation.z = Math.PI / 2;
+    seg3.position.x = -0.25;
+    tube.add(seg3);
+
+    // Flared brass eyepiece cup
+    const eyeCup = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.02, 10, 20), darkBrass);
+    eyeCup.rotation.y = Math.PI / 2;
+    eyeCup.position.x = -0.35;
+    tube.add(eyeCup);
+
+    // Knurled brass transition rings
+    for (const [rx, rr] of [
+      [0.37, 0.136],
+      [0.03, 0.116],
+      [-0.17, 0.092],
+    ] as [number, number][]) {
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.016, 10, 22), darkBrass);
+      collar.rotation.y = Math.PI / 2;
+      collar.position.x = rx;
+      tube.add(collar);
+    }
+
+    // Domed refractive blue-tinted objective glass lens
+    const lens = new THREE.Mesh(
+      new THREE.SphereGeometry(0.125, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.42),
+      glassMat(0x52a8d8, 0.65, 0.04),
+    );
+    lens.rotation.z = -Math.PI / 2;
+    lens.position.x = 0.39;
     tube.add(lens);
 
-    tube.position.y = 0.28;
-    tube.rotation.z = 0.22;
+    tube.position.y = 0.34;
+    tube.rotation.z = 0.24;
     g.add(tube);
 
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.16, 0.22, 12), pbrSurfaceMat('wood', { tint: 0x5c3c24 }));
-    stand.position.y = 0.11;
-    g.add(stand);
+    // Brass U-yoke pivot + sculpted 3-leg hardwood tripod stand
+    const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.018, 10, 18, Math.PI), brass);
+    yoke.rotation.z = Math.PI;
+    yoke.position.set(0.08, 0.32, 0);
+    g.add(yoke);
+
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.09, 14), darkBrass);
+    hub.position.set(0.08, 0.19, 0);
+    g.add(hub);
+
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3 + 0.4;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.26, 10), wood);
+      leg.position.set(0.08 + Math.cos(a) * 0.085, 0.1, Math.sin(a) * 0.085);
+      leg.rotation.z = -Math.cos(a) * 0.48;
+      leg.rotation.x = Math.sin(a) * 0.48;
+      g.add(leg);
+    }
     return g;
   },
 

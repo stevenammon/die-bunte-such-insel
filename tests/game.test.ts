@@ -381,7 +381,7 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     }
 
     const allItemIds = new Set(LEVELS.flatMap((l) => l.items.map((i) => i.id)));
-    expect(Object.keys(modelManifest).length).toBeGreaterThanOrEqual(13);
+    expect(Object.keys(modelManifest).length).toBeGreaterThanOrEqual(21);
     for (const [id, entry] of Object.entries(modelManifest)) {
       expect(allItemIds.has(id)).toBe(true);
       expect(entry.url.endsWith('.gltf') || entry.url.endsWith('.glb')).toBe(true);

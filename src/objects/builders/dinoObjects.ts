@@ -214,20 +214,47 @@ export const DINO_OBJECT_BUILDERS: ObjectBuilderMap = {
 
   amber: () => {
     const g = new THREE.Group();
-    const stone = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.32, 1),
-      glassMat(0xf59e0b, 0.72, 0.06),
-    );
-    stone.scale.set(1.0, 1.28, 0.82);
-    stone.position.y = 0.36;
-    g.add(stone);
+    const resinMat = glassMat(0xf59e0b, 0.68, 0.04);
+    const stoneMat = pbrSurfaceMat('rock', { tint: 0x57534e, roughness: 0.86, normalScale: 1.1 });
+    const inclusionMat = glowMat(0x92400e, 0.75);
+    const glowCoreMat = glowMat(0xfde047, 1.3);
 
-    const core = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.13, 0),
-      glowMat(0xfbbf24, 1.35),
-    );
-    core.position.y = 0.38;
-    g.add(core);
+    // Natural mossy basalt rock cradle
+    const basePts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.32, 0.0),
+      new THREE.Vector2(0.35, 0.06),
+      new THREE.Vector2(0.28, 0.13),
+      new THREE.Vector2(0.18, 0.15),
+    ];
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(basePts, 14), stoneMat));
+
+    // Smooth polished teardrop Baltic amber cabochon
+    const dropPts = [
+      new THREE.Vector2(0.0, 0.09),
+      new THREE.Vector2(0.18, 0.13),
+      new THREE.Vector2(0.29, 0.26),
+      new THREE.Vector2(0.3, 0.42),
+      new THREE.Vector2(0.22, 0.58),
+      new THREE.Vector2(0.1, 0.7),
+      new THREE.Vector2(0.0, 0.75),
+    ];
+    const amberBody = new THREE.Mesh(new THREE.LatheGeometry(dropPts, 24), resinMat);
+    amberBody.scale.set(1.0, 1.0, 0.76);
+    g.add(amberBody);
+
+    // Glowing prehistoric insect silhouette suspended inside the amber
+    const thorax = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.12, 8, 12), inclusionMat);
+    thorax.position.set(0, 0.39, 0);
+    thorax.rotation.z = 0.32;
+    g.add(thorax);
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), glowCoreMat);
+      wing.scale.set(1.5, 0.32, 0.55);
+      wing.position.set(s * 0.085, 0.43, 0);
+      wing.rotation.z = s * 0.42;
+      g.add(wing);
+    }
     return g;
   },
 
@@ -254,21 +281,64 @@ export const DINO_OBJECT_BUILDERS: ObjectBuilderMap = {
 
   volcanogem: () => {
     const g = new THREE.Group();
-    const ruby = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.34, 0),
-      glowMat(0xef4444, 1.45),
-    );
-    ruby.scale.set(0.85, 1.35, 0.85);
-    ruby.position.y = 0.44;
-    g.add(ruby);
+    const rubyGlow = glowMat(0xef4444, 1.45);
+    const brightCore = glowMat(0xfca5a5, 1.1);
+    const gold = metalMat(0xeab308, 0.2);
+    const obsidian = pbrSurfaceMat('rock', { tint: 0x1c1917, roughness: 0.52, normalScale: 1.2 });
 
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.24, 0.035, 8, 16),
-      metalMat(0xeab308, 0.24),
-    );
+    // Sculpted dark volcanic obsidian base rock
+    const basePts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.32, 0.0),
+      new THREE.Vector2(0.36, 0.07),
+      new THREE.Vector2(0.28, 0.16),
+      new THREE.Vector2(0.16, 0.19),
+    ];
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(basePts, 10), obsidian));
+
+    // Ornate golden bezel ring with 4 curving claw prongs
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 10, 22), gold);
     rim.rotation.x = Math.PI / 2;
-    rim.position.y = 0.14;
+    rim.position.y = 0.16;
     g.add(rim);
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const clawCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(Math.cos(a) * 0.24, 0.15, Math.sin(a) * 0.24),
+        new THREE.Vector3(Math.cos(a) * 0.26, 0.32, Math.sin(a) * 0.26),
+        new THREE.Vector3(Math.cos(a) * 0.19, 0.44, Math.sin(a) * 0.19),
+      ]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(clawCurve, 10, 0.02, 8, false), gold));
+    }
+
+    // Main central faceted hexagonal ruby spire + 3 angled volcanic satellite shards
+    const addShard = (
+      r: number,
+      h: number,
+      px: number,
+      py: number,
+      pz: number,
+      rx: number,
+      rz: number,
+      mat: THREE.Material,
+    ) => {
+      const shard = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h * 0.72, 6), mat);
+      body.position.y = h * 0.36;
+      shard.add(body);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(r * 0.9, h * 0.32, 6), mat);
+      tip.position.y = h * 0.88;
+      shard.add(tip);
+      shard.position.set(px, py, pz);
+      shard.rotation.set(rx, 0, rz);
+      g.add(shard);
+    };
+
+    addShard(0.17, 0.72, 0, 0.14, 0, 0.04, -0.04, rubyGlow);
+    addShard(0.1, 0.46, 0.15, 0.13, 0.08, 0.22, -0.34, brightCore);
+    addShard(0.095, 0.42, -0.14, 0.13, 0.07, 0.18, 0.38, rubyGlow);
+    addShard(0.09, 0.4, 0.02, 0.13, -0.15, -0.36, 0.08, brightCore);
     return g;
   },
 
