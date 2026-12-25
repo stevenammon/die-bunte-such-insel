@@ -98,5 +98,419 @@
     "targetSize": 0.85,
     "rotY": 0.0,
     "yOffset": 0.0
+  },
+  "car": {
+    "url": "./models/glb/car.glb",
+    "targetSize": 0.95,
+    "rotY": 0.3,
+    "yOffset": 0.0
+  },
+  "dino": {
+    "url": "./models/glb/dino.glb",
+    "targetSize": 1.05,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "rocket": {
+    "url": "./models/glb/rocket.glb",
+    "targetSize": 1.15,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "teddy": {
+    "url": "./models/glb/teddy.glb",
+    "targetSize": 0.88,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "star": {
+    "url": "./models/glb/star.glb",
+    "targetSize": 0.82,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "truck": {
+    "url": "./models/glb/truck.glb",
+    "targetSize": 1.0,
+    "rotY": 0.3,
+    "yOffset": 0.0
+  },
+  "icecream": {
+    "url": "./models/glb/icecream.glb",
+    "targetSize": 0.85,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "parrot": {
+    "url": "./models/glb/parrot.glb",
+    "targetSize": 0.95,
+    "rotY": 0.1,
+    "yOffset": 0.0
+  },
+  "anchor": {
+    "url": "./models/glb/anchor.glb",
+    "targetSize": 0.92,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "crab": {
+    "url": "./models/glb/crab.glb",
+    "targetSize": 0.85,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "spyglass": {
+    "url": "./models/glb/spyglass.glb",
+    "targetSize": 0.95,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "piratehat": {
+    "url": "./models/glb/piratehat.glb",
+    "targetSize": 0.88,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "starfish": {
+    "url": "./models/glb/starfish.glb",
+    "targetSize": 0.78,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "goldcoin": {
+    "url": "./models/glb/goldcoin.glb",
+    "targetSize": 0.72,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "owl": {
+    "url": "./models/glb/owl.glb",
+    "targetSize": 0.92,
+    "rotY": 0.1,
+    "yOffset": 0.0
+  },
+  "fox": {
+    "url": "./models/glb/fox.glb",
+    "targetSize": 0.95,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "frog": {
+    "url": "./models/glb/frog.glb",
+    "targetSize": 0.78,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "unicorn": {
+    "url": "./models/glb/unicorn.glb",
+    "targetSize": 1.12,
+    "rotY": 0.25,
+    "yOffset": 0.0
+  },
+  "wand": {
+    "url": "./models/glb/wand.glb",
+    "targetSize": 0.92,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "butterfly": {
+    "url": "./models/glb/butterfly.glb",
+    "targetSize": 0.8,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "snail": {
+    "url": "./models/glb/snail.glb",
+    "targetSize": 0.78,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "astronaut": {
+    "url": "./models/glb/astronaut.glb",
+    "targetSize": 1.08,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "alien": {
+    "url": "./models/glb/alien.glb",
+    "targetSize": 0.98,
+    "rotY": 0.1,
+    "yOffset": 0.0
+  },
+  "ufo": {
+    "url": "./models/glb/ufo.glb",
+    "targetSize": 0.95,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "robot": {
+    "url": "./models/glb/robot.glb",
+    "targetSize": 1.02,
+    "rotY": 0.1,
+    "yOffset": 0.0
+  },
+  "saturn": {
+    "url": "./models/glb/saturn.glb",
+    "targetSize": 0.95,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "rover": {
+    "url": "./models/glb/rover.glb",
+    "targetSize": 1.0,
+    "rotY": 0.25,
+    "yOffset": 0.0
+  },
+  "crystal": {
+    "url": "./models/glb/crystal.glb",
+    "targetSize": 0.88,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "laser": {
+    "url": "./models/glb/laser.glb",
+    "targetSize": 0.85,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "flag": {
+    "url": "./models/glb/flag.glb",
+    "targetSize": 1.05,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "penguin": {
+    "url": "./models/glb/penguin.glb",
+    "targetSize": 0.98,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "snowman": {
+    "url": "./models/glb/snowman.glb",
+    "targetSize": 1.05,
+    "rotY": 0.1,
+    "yOffset": 0.0
+  },
+  "sled": {
+    "url": "./models/glb/sled.glb",
+    "targetSize": 0.98,
+    "rotY": 0.25,
+    "yOffset": 0.0
+  },
+  "polarbear": {
+    "url": "./models/glb/polarbear.glb",
+    "targetSize": 1.02,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "skis": {
+    "url": "./models/glb/skis.glb",
+    "targetSize": 1.0,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "reindeer": {
+    "url": "./models/glb/reindeer.glb",
+    "targetSize": 1.08,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "snowflake": {
+    "url": "./models/glb/snowflake.glb",
+    "targetSize": 0.82,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "gift": {
+    "url": "./models/glb/gift.glb",
+    "targetSize": 0.82,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "bell": {
+    "url": "./models/glb/bell.glb",
+    "targetSize": 0.78,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "crown": {
+    "url": "./models/glb/crown.glb",
+    "targetSize": 0.82,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "dragon": {
+    "url": "./models/glb/dragon.glb",
+    "targetSize": 1.12,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "key": {
+    "url": "./models/glb/key.glb",
+    "targetSize": 0.88,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "scroll": {
+    "url": "./models/glb/scroll.glb",
+    "targetSize": 0.85,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "torch": {
+    "url": "./models/glb/torch.glb",
+    "targetSize": 1.0,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "catapult": {
+    "url": "./models/glb/catapult.glb",
+    "targetSize": 1.05,
+    "rotY": 0.25,
+    "yOffset": 0.0
+  },
+  "trex": {
+    "url": "./models/glb/trex.glb",
+    "targetSize": 1.02,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "triceratops": {
+    "url": "./models/glb/triceratops.glb",
+    "targetSize": 1.02,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "dinoegg": {
+    "url": "./models/glb/dinoegg.glb",
+    "targetSize": 0.85,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "footprint": {
+    "url": "./models/glb/footprint.glb",
+    "targetSize": 0.82,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "volcanogem": {
+    "url": "./models/glb/volcanogem.glb",
+    "targetSize": 0.82,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "drum": {
+    "url": "./models/glb/drum.glb",
+    "targetSize": 0.9,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "compassrose": {
+    "url": "./models/glb/compassrose.glb",
+    "targetSize": 0.82,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "clownfish": {
+    "url": "./models/glb/clownfish.glb",
+    "targetSize": 0.85,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "seahorse": {
+    "url": "./models/glb/seahorse.glb",
+    "targetSize": 0.92,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "octopus": {
+    "url": "./models/glb/octopus.glb",
+    "targetSize": 0.92,
+    "rotY": 0.1,
+    "yOffset": 0.0
+  },
+  "turtle": {
+    "url": "./models/glb/turtle.glb",
+    "targetSize": 0.95,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "pearl": {
+    "url": "./models/glb/pearl.glb",
+    "targetSize": 0.82,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "submarine": {
+    "url": "./models/glb/submarine.glb",
+    "targetSize": 0.98,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "divinghelmet": {
+    "url": "./models/glb/divinghelmet.glb",
+    "targetSize": 0.88,
+    "rotY": 0.1,
+    "yOffset": 0.0
+  },
+  "jellyfish": {
+    "url": "./models/glb/jellyfish.glb",
+    "targetSize": 0.92,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "coralstar": {
+    "url": "./models/glb/coralstar.glb",
+    "targetSize": 0.8,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "tractor": {
+    "url": "./models/glb/tractor.glb",
+    "targetSize": 1.05,
+    "rotY": 0.25,
+    "yOffset": 0.0
+  },
+  "cow": {
+    "url": "./models/glb/cow.glb",
+    "targetSize": 1.02,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "pig": {
+    "url": "./models/glb/pig.glb",
+    "targetSize": 0.9,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "sheep": {
+    "url": "./models/glb/sheep.glb",
+    "targetSize": 0.92,
+    "rotY": 0.2,
+    "yOffset": 0.0
+  },
+  "chicken": {
+    "url": "./models/glb/chicken.glb",
+    "targetSize": 0.85,
+    "rotY": 0.15,
+    "yOffset": 0.0
+  },
+  "pumpkin": {
+    "url": "./models/glb/pumpkin.glb",
+    "targetSize": 0.82,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "sunflower": {
+    "url": "./models/glb/sunflower.glb",
+    "targetSize": 0.98,
+    "rotY": 0.0,
+    "yOffset": 0.0
+  },
+  "wheelbarrow": {
+    "url": "./models/glb/wheelbarrow.glb",
+    "targetSize": 0.98,
+    "rotY": 0.25,
+    "yOffset": 0.0
   }
 }
