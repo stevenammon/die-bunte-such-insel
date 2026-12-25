@@ -494,3 +494,116 @@ export function createWoodenPerchPost(height = 1.72): THREE.Group {
 
   return g;
 }
+
+/**
+ * Generates a soft feathered organic alphaMap texture so inner terrain zones
+ * (like the Pirate Bay grass clearing or Castle cobblestone courtyard) melt
+ * naturally into the surrounding sand/meadow with ZERO sharp geometric edges.
+ */
+function buildFeatheredPatchAlphaMap(seed: number): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    const ny = (y / size) * 2 - 1;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * 2 - 1;
+      const dist = Math.hypot(nx, ny);
+      const ang = Math.atan2(ny, nx);
+      const edge =
+        0.74 +
+        0.09 * Math.sin(ang * 3 + seed) +
+        0.06 * Math.cos(ang * 5 - seed * 1.4) +
+        0.035 * Math.sin(ang * 8 + seed * 2.1);
+      const fade = Math.max(0, Math.min(1, (edge - dist) / 0.22));
+      const smooth = fade * fade * (3 - 2 * fade);
+      const v = Math.round(smooth * 255);
+      const idx = (y * size + x) * 4;
+      img.data[idx] = v;
+      img.data[idx + 1] = v;
+      img.data[idx + 2] = v;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Terrain-conforming soft-blended surface patch (grass clearing, cobblestone courtyard)
+ * that smoothly feathers at its edges with zero visible hard boundary.
+ */
+export function createSoftGroundPatch(opts: {
+  centerX: number;
+  centerZ: number;
+  size: number;
+  surface: PbrSurfaceKind;
+  tint: number;
+  repeat: [number, number];
+  getGroundY: (x: number, z: number) => number;
+  seed?: number;
+}): THREE.Mesh {
+  const { centerX, centerZ, size, surface, tint, repeat, getGroundY, seed = 1.1 } = opts;
+
+  const geo = new THREE.PlaneGeometry(size, size, 44, 44);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const gx = pos.getX(i) + centerX;
+    const gz = pos.getZ(i) + centerZ;
+    pos.setY(i, getGroundY(gx, gz) + 0.022);
+  }
+  geo.computeVertexNormals();
+
+  // Clone material instance so alphaMap stays private to this patch
+  const mat = pbrSurfaceMat(surface, { tint, repeat, normalScale: 1.3 }).clone();
+  const alphaMap = buildFeatheredPatchAlphaMap(seed);
+  if (alphaMap) {
+    mat.alphaMap = alphaMap;
+    mat.transparent = true;
+    mat.depthWrite = false;
+  }
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(centerX, 0, centerZ);
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+/**
+ * Offshore layered granite coastal sea-cliffs / rock stacks rising from the water
+ * to break up the island silhouette naturally (placed outside playRadius).
+ */
+export function createCoastalCliffCluster(
+  scale = 1,
+  tint = 0x7c8288,
+): THREE.Group {
+  const g = new THREE.Group();
+  const r1 = createRock(1.65, tint);
+  r1.scale.set(1.3, 1.55, 1.1);
+  r1.position.set(0, -0.35, 0);
+
+  const r2 = createRock(1.15, tint);
+  r2.scale.set(1.2, 1.15, 1.0);
+  r2.position.set(1.05, -0.42, 0.45);
+  r2.rotation.y = 1.2;
+
+  const r3 = createRock(0.95, tint);
+  r3.scale.set(1.1, 0.85, 1.15);
+  r3.position.set(-0.95, -0.45, 0.55);
+  r3.rotation.y = 2.4;
+
+  g.add(r1, r2, r3);
+  g.scale.setScalar(scale);
+  return g;
+}
+

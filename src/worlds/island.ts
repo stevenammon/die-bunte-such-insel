@@ -8,11 +8,15 @@ import {
   createChimneySmoke,
   createCirclingSeagulls,
   createCoastalFoamRing,
+  createInstancedBushes,
   createInstancedGrass,
   createInstancedPebbles,
+  createInstancedWildflowers,
+  createShoreReedCluster,
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createCoastalCliffCluster,
   createOakTree,
   createOrganicIslandTerrain,
   createPalmTree,
@@ -94,7 +98,7 @@ export function buildIslandWorld(): BuiltWorld {
   pondWater.position.set(pondX, pondY + 0.05, pondZ);
   b.addGround(pondWater);
 
-  // Natural river stones around the pond edge
+  // Natural river stones + reed clusters + floating lily pads around pond
   for (let i = 0; i < 18; i++) {
     const a = (i * Math.PI * 2) / 18;
     const pebble = createRock(0.24 + (i % 3) * 0.06, 0xb6b2a8);
@@ -105,12 +109,36 @@ export function buildIslandWorld(): BuiltWorld {
     );
     b.addDecorOnly(pebble);
   }
+  for (const ang of [-2.4, -1.7, 2.2]) {
+    const reed = createShoreReedCluster(0.95);
+    reed.position.set(pondX + Math.cos(ang) * 1.56, pondY, pondZ + Math.sin(ang) * 1.56);
+    b.addDecorOnly(reed);
+  }
+  // Floating lily pads & lotus blossoms
+  const padMat = pbrSurfaceMat('foliage', { tint: 0x3b7a38, normalScale: 0.8 });
+  const lotusMat = clearcoatMat(0xf4a8c4, 0.35, 0.04);
+  for (const [lx, lz, hasBloom] of [
+    [-0.55, -0.4, true],
+    [0.62, -0.55, false],
+    [-0.2, 0.65, true],
+  ] as [number, number, boolean][]) {
+    const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 16, 1, false, 0.25, Math.PI * 1.85), padMat);
+    lp.position.set(pondX + lx, pondY + 0.09, pondZ + lz);
+    b.addDecorOnly(lp);
+    if (hasBloom) {
+      const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), lotusMat);
+      bloom.scale.set(1.2, 0.65, 1.2);
+      bloom.position.set(pondX + lx, pondY + 0.13, pondZ + lz);
+      b.addDecorOnly(bloom);
+    }
+  }
 
-  // Architectural Mediterranean-Timber Coastal Cottage
+  // Architectural Mediterranean-Timber Coastal Cottage (Fachwerk + shutters + flower boxes)
   const house = new THREE.Group();
   const plasterMat = pbrSurfaceMat('plaster', { tint: 0xf0e6d2, normalScale: 0.9 });
-  const timberMat = pbrSurfaceMat('wood', { tint: 0x7c5738, normalScale: 1.3 });
-  const shingleMat = pbrSurfaceMat('shingles', { tint: 0xd46a4e, normalScale: 1.4, repeat: [4, 3] });
+  const timberMat = pbrSurfaceMat('wood', { tint: 0x6b4a2e, normalScale: 1.35 });
+  const shutterMat = pbrSurfaceMat('wood', { tint: 0x2f5a40, normalScale: 1.1 });
+  const shingleMat = pbrSurfaceMat('shingles', { tint: 0xc85c42, normalScale: 1.45, repeat: [4, 3] });
   const stoneFoundMat = pbrSurfaceMat('stone', { tint: 0xc2bcb0, normalScale: 1.4 });
 
   const foundation = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.42, 2.25), stoneFoundMat);
@@ -121,8 +149,20 @@ export function buildIslandWorld(): BuiltWorld {
   walls.position.y = 1.15;
   house.add(walls);
 
-  // Pitched shingle roof with overhanging eaves
-  const roofL = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.14, 2.52), shingleMat);
+  // Corner & horizontal Fachwerk timber framing beams
+  for (const cx of [-1.18, 1.18]) {
+    for (const cz of [-1.03, 1.03]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.5, 0.11), timberMat);
+      post.position.set(cx, 1.15, cz);
+      house.add(post);
+    }
+  }
+  const midBeam = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.09, 2.14), timberMat);
+  midBeam.position.y = 1.84;
+  house.add(midBeam);
+
+  // Pitched shingle roof with overhanging eaves + timber ridge beam
+  const roofL = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.14, 2.58), shingleMat);
   roofL.position.set(-0.68, 2.24, 0);
   roofL.rotation.z = 0.62;
   house.add(roofL);
@@ -130,6 +170,10 @@ export function buildIslandWorld(): BuiltWorld {
   roofR.position.x = 0.68;
   roofR.rotation.z = -0.62;
   house.add(roofR);
+
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 2.62), timberMat);
+  ridge.position.y = 2.76;
+  house.add(ridge);
 
   // Gable infill triangles
   const gableShape = new THREE.Shape();
@@ -141,13 +185,21 @@ export function buildIslandWorld(): BuiltWorld {
   gableGeo.translate(0, 1.88, -1.02);
   house.add(new THREE.Mesh(gableGeo, plasterMat));
 
-  // Recessed wooden door + stone step
+  // Recessed wooden door + stone doorstep + warm porch lantern
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.96, 0.12), timberMat);
   door.position.set(0, 0.72, 1.03);
   house.add(door);
+  const doorstep = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.36), stoneFoundMat);
+  doorstep.position.set(0, 0.22, 1.18);
+  house.add(doorstep);
 
-  // Framed warm glowing windows
-  const winGlass = glowMat(0xffe6a3, 0.65);
+  const porchLight = new THREE.PointLight(0xffcf82, 1.6, 5.2, 2);
+  porchLight.position.set(0, 1.38, 1.48);
+  house.add(porchLight);
+
+  // Framed cross-mullion glowing windows + wooden shutters + window flower boxes
+  const winGlass = glowMat(0xffe6a3, 0.95);
+  const blossomMat = clearcoatMat(0xd94858, 0.4, 0.05);
   for (const wx of [-0.68, 0.68]) {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.1), timberMat);
     frame.position.set(wx, 1.24, 1.03);
@@ -155,12 +207,36 @@ export function buildIslandWorld(): BuiltWorld {
     const pane = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.12), winGlass);
     pane.position.set(wx, 1.24, 1.03);
     house.add(pane);
+    // Cross mullions
+    const mV = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.38, 0.14), timberMat);
+    mV.position.set(wx, 1.24, 1.03);
+    const mH = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.035, 0.14), timberMat);
+    mH.position.set(wx, 1.24, 1.03);
+    house.add(mV, mH);
+    // Open shutters
+    for (const s of [-1, 1]) {
+      const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.05), shutterMat);
+      shutter.position.set(wx + s * 0.31, 1.24, 1.05);
+      house.add(shutter);
+    }
+    // Window flower box
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.16), timberMat);
+    box.position.set(wx, 0.96, 1.11);
+    house.add(box);
+    for (const bx of [-0.14, 0, 0.14]) {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), blossomMat);
+      fl.position.set(wx + bx, 1.05, 1.12);
+      house.add(fl);
+    }
   }
 
-  // Stone chimney
+  // Stone chimney with cap
   const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), stoneFoundMat);
   chimney.position.set(0.62, 2.5, -0.36);
   house.add(chimney);
+  const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.5), stoneFoundMat);
+  chimneyCap.position.set(0.62, 3.07, -0.36);
+  house.add(chimneyCap);
 
   const hx = -2.3;
   const hz = -1.6;
@@ -168,37 +244,55 @@ export function buildIslandWorld(): BuiltWorld {
   house.rotation.y = 0.35;
   b.addObstacle('cottage', house);
 
-  // Authentic Stone & Timber Dutch Windmill
+  // Authentic Stone & Timber Dutch Windmill with gallery balcony & lattice sails
   const windmill = new THREE.Group();
   const wmTower = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.62, 1.02, 3.15, 22),
-    pbrSurfaceMat('stone', { tint: 0xded9cf, normalScale: 1.35, repeat: [4, 4] }),
+    new THREE.CylinderGeometry(0.62, 1.04, 3.18, 24),
+    pbrSurfaceMat('stone', { tint: 0xded9cf, normalScale: 1.4, repeat: [4, 4] }),
   );
-  wmTower.position.y = 1.56;
+  wmTower.position.y = 1.58;
   windmill.add(wmTower);
 
+  // Arched windmill door + mid wooden gallery balcony
+  const wmDoor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.84, 0.16), timberMat);
+  wmDoor.position.set(0, 0.44, 0.96);
+  windmill.add(wmDoor);
+  const wmBalcony = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 0.94, 0.1, 20), timberMat);
+  wmBalcony.position.y = 1.42;
+  windmill.add(wmBalcony);
+  const wmRail = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.028, 8, 22), timberMat);
+  wmRail.rotation.x = Math.PI / 2;
+  wmRail.position.y = 1.72;
+  windmill.add(wmRail);
+
   const wmCap = new THREE.Mesh(
-    new THREE.ConeGeometry(0.78, 0.92, 20),
-    pbrSurfaceMat('shingles', { tint: 0x4b5c6b, normalScale: 1.3 }),
+    new THREE.ConeGeometry(0.78, 0.92, 22),
+    pbrSurfaceMat('shingles', { tint: 0x455564, normalScale: 1.35 }),
   );
-  wmCap.position.y = 3.55;
+  wmCap.position.y = 3.56;
   windmill.add(wmCap);
 
   const rotor = new THREE.Group();
-  rotor.position.set(0, 2.68, 0.74);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.28, 14), timberMat);
+  rotor.position.set(0, 2.7, 0.75);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 14), timberMat);
   hub.rotation.x = Math.PI / 2;
   rotor.add(hub);
 
-  const sailFabric = pbrSurfaceMat('fabric', { tint: 0xeae0cc, normalScale: 1.1 });
+  const sailFabric = pbrSurfaceMat('fabric', { tint: 0xebe0ca, normalScale: 1.15 });
   for (let i = 0; i < 4; i++) {
     const arm = new THREE.Group();
     arm.rotation.z = (i * Math.PI) / 2;
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.62, 0.07), timberMat);
-    spar.position.y = 0.81;
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.66, 0.07), timberMat);
+    spar.position.y = 0.83;
     arm.add(spar);
-    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.22, 0.03), sailFabric);
-    sail.position.set(0.2, 0.94, 0.02);
+    // Lattice crossbars on each windmill blade
+    for (const ry of [0.46, 0.78, 1.1, 1.42]) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.032, 0.035), timberMat);
+      rung.position.set(0.2, ry, 0.01);
+      arm.add(rung);
+    }
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.12, 0.02), sailFabric);
+    sail.position.set(0.2, 0.94, 0.025);
     arm.add(sail);
     rotor.add(arm);
   }
@@ -349,6 +443,39 @@ export function buildIslandWorld(): BuiltWorld {
     seed: 102,
   });
   b.group.add(pebbles);
+
+  // Tier-2 vegetation: leafy shrubs & meadow wildflowers
+  const bushes = createInstancedBushes({
+    count: 26,
+    maxRadius: islandRadius * 0.74,
+    getGroundY,
+    obstacles: b.obstacles,
+    seed: 103,
+    filter: (x, z) => Math.hypot(x - pondX, z - pondZ) > 2.2,
+  });
+  b.group.add(bushes);
+
+  const flowers = createInstancedWildflowers({
+    count: 140,
+    maxRadius: islandRadius * 0.75,
+    getGroundY,
+    obstacles: b.obstacles,
+    seed: 104,
+    filter: (x, z) => Math.hypot(x - pondX, z - pondZ) > 2.0,
+  });
+  b.group.add(flowers);
+
+  // Offshore layered coastal cliff outcrops (outside playRadius)
+  for (const [cx, cz, s, ry] of [
+    [-9.2, -3.5, 1.15, 0.4],
+    [8.9, -4.8, 0.95, 1.8],
+    [9.4, 3.2, 0.85, 2.6],
+  ] as [number, number, number, number][]) {
+    const cliff = createCoastalCliffCluster(s, 0x868a8e);
+    cliff.position.set(cx, 0, cz);
+    cliff.rotation.y = ry;
+    b.addDecorOnly(cliff);
+  }
 
   const foam = createCoastalFoamRing(islandRadius, 1.2, -0.055);
   b.group.add(foam.mesh);

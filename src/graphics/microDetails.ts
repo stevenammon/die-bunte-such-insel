@@ -466,3 +466,304 @@ export function createChimneySmoke(origin: THREE.Vector3): {
     },
   };
 }
+
+/**
+ * Tier-2 Vegetation: GPU-instanced leafy multi-lobed bushes/shrubs.
+ */
+export function createInstancedBushes(opts: {
+  count: number;
+  maxRadius: number;
+  minRadius?: number;
+  centerX?: number;
+  centerZ?: number;
+  getGroundY: (x: number, z: number) => number;
+  obstacles: readonly WorldObstacle[];
+  colorA?: number;
+  colorB?: number;
+  scaleRange?: [number, number];
+  seed?: number;
+  filter?: (x: number, z: number, y: number) => boolean;
+}): THREE.InstancedMesh {
+  const {
+    count,
+    maxRadius,
+    minRadius = 0.6,
+    centerX = 0,
+    centerZ = 0,
+    getGroundY,
+    obstacles,
+    colorA = 0x3b6a34,
+    colorB = 0x628c42,
+    scaleRange = [0.65, 1.2],
+    seed = 711,
+    filter,
+  } = opts;
+
+  const rng = createRng(seed);
+  const geo = new THREE.IcosahedronGeometry(0.24, 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n = 1 + 0.18 * Math.sin(x * 16 + z * 12) + 0.12 * Math.cos(y * 14);
+    pos.setXYZ(i, x * 1.15 * n, Math.max(-0.08, y * 0.78 * n), z * 1.15 * n);
+  }
+  geo.computeVertexNormals();
+
+  const mat = pbrSurfaceMat('foliage', { tint: 0xffffff, normalScale: 1.4, roughness: 0.84 });
+
+  const spots: { x: number; y: number; z: number; s: number; ry: number }[] = [];
+  for (let i = 0; i < count * 5 && spots.length < count; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * (maxRadius - minRadius) + minRadius;
+    const x = centerX + Math.cos(a) * r;
+    const z = centerZ + Math.sin(a) * r;
+    const y = getGroundY(x, z);
+    if (y < 0.36) continue;
+    if (filter && !filter(x, z, y)) continue;
+    if (isInsideObstacles(x, z, obstacles, 0.38)) continue;
+    spots.push({
+      x,
+      y: y + 0.08,
+      z,
+      s: scaleRange[0] + rng() * (scaleRange[1] - scaleRange[0]),
+      ry: rng() * Math.PI * 2,
+    });
+  }
+
+  const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, spots.length));
+  inst.castShadow = true;
+  inst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const c1 = new THREE.Color(colorA);
+  const c2 = new THREE.Color(colorB);
+  const cTmp = new THREE.Color();
+
+  spots.forEach((p, idx) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.ry, 0);
+    dummy.scale.setScalar(p.s);
+    dummy.updateMatrix();
+    inst.setMatrixAt(idx, dummy.matrix);
+    cTmp.copy(c1).lerp(c2, rng());
+    inst.setColorAt(idx, cTmp);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  return inst;
+}
+
+/**
+ * Tier-2 Vegetation: GPU-instanced 5-frond rosette forest & coastal ferns.
+ */
+export function createInstancedFerns(opts: {
+  count: number;
+  maxRadius: number;
+  minRadius?: number;
+  centerX?: number;
+  centerZ?: number;
+  getGroundY: (x: number, z: number) => number;
+  obstacles: readonly WorldObstacle[];
+  colorA?: number;
+  colorB?: number;
+  seed?: number;
+  filter?: (x: number, z: number, y: number) => boolean;
+}): THREE.InstancedMesh {
+  const {
+    count,
+    maxRadius,
+    minRadius = 0.4,
+    centerX = 0,
+    centerZ = 0,
+    getGroundY,
+    obstacles,
+    colorA = 0x356934,
+    colorB = 0x5c9446,
+    seed = 733,
+    filter,
+  } = opts;
+
+  const rng = createRng(seed);
+  // Build a 5-frond arching rosette fern geometry
+  const positions: number[] = [];
+  const normals: number[] = [];
+  for (let f = 0; f < 5; f++) {
+    const ang = (f * Math.PI * 2) / 5;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const px = -sa;
+    const pz = ca;
+
+    const len1 = 0.2;
+    const len2 = 0.42;
+    const w0 = 0.03;
+    const w1 = 0.085;
+    const y1 = 0.16;
+    const y2 = 0.12;
+
+    const b0x = -px * w0;
+    const b0z = -pz * w0;
+    const b1x = px * w0;
+    const b1z = pz * w0;
+
+    const m0x = ca * len1 - px * w1;
+    const m0z = sa * len1 - pz * w1;
+    const m1x = ca * len1 + px * w1;
+    const m1z = sa * len1 + pz * w1;
+
+    const tx = ca * len2;
+    const tz = sa * len2;
+
+    positions.push(b0x, 0.01, b0z, b1x, 0.01, b1z, m1x, y1, m1z);
+    positions.push(b0x, 0.01, b0z, m1x, y1, m1z, m0x, y1, m0z);
+    positions.push(m0x, y1, m0z, m1x, y1, m1z, tx, y2, tz);
+    for (let k = 0; k < 9; k++) normals.push(0, 1, 0);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.78,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+
+  const spots: { x: number; y: number; z: number; s: number; ry: number }[] = [];
+  for (let i = 0; i < count * 5 && spots.length < count; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * (maxRadius - minRadius) + minRadius;
+    const x = centerX + Math.cos(a) * r;
+    const z = centerZ + Math.sin(a) * r;
+    const y = getGroundY(x, z);
+    if (y < 0.34) continue;
+    if (filter && !filter(x, z, y)) continue;
+    if (isInsideObstacles(x, z, obstacles, 0.22)) continue;
+    spots.push({
+      x,
+      y: y - 0.01,
+      z,
+      s: 0.75 + rng() * 0.65,
+      ry: rng() * Math.PI * 2,
+    });
+  }
+
+  const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, spots.length));
+  inst.castShadow = false;
+  inst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const c1 = new THREE.Color(colorA);
+  const c2 = new THREE.Color(colorB);
+  const cTmp = new THREE.Color();
+
+  spots.forEach((p, idx) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.ry, 0);
+    dummy.scale.setScalar(p.s);
+    dummy.updateMatrix();
+    inst.setMatrixAt(idx, dummy.matrix);
+    cTmp.copy(c1).lerp(c2, rng());
+    inst.setColorAt(idx, cTmp);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  return inst;
+}
+
+/**
+ * Delicate GPU-instanced meadow wildflowers (daisies, buttercups, lavender).
+ */
+export function createInstancedWildflowers(opts: {
+  count: number;
+  maxRadius: number;
+  getGroundY: (x: number, z: number) => number;
+  obstacles: readonly WorldObstacle[];
+  palette?: number[];
+  seed?: number;
+  filter?: (x: number, z: number, y: number) => boolean;
+}): THREE.InstancedMesh {
+  const {
+    count,
+    maxRadius,
+    getGroundY,
+    obstacles,
+    palette = [0xfef3c7, 0xfde047, 0xf9a8d4, 0xddd6fe, 0xffffff],
+    seed = 757,
+    filter,
+  } = opts;
+
+  const rng = createRng(seed);
+  const geo = new THREE.DodecahedronGeometry(0.055, 0);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.65,
+    metalness: 0.02,
+  });
+
+  const spots: { x: number; y: number; z: number; s: number; col: number }[] = [];
+  for (let i = 0; i < count * 4 && spots.length < count; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * maxRadius;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const y = getGroundY(x, z);
+    if (y < 0.36) continue;
+    if (filter && !filter(x, z, y)) continue;
+    if (isInsideObstacles(x, z, obstacles, 0.22)) continue;
+    spots.push({
+      x,
+      y: y + 0.12 + rng() * 0.06,
+      z,
+      s: 0.7 + rng() * 0.65,
+      col: palette[Math.floor(rng() * palette.length)],
+    });
+  }
+
+  const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, spots.length));
+  const dummy = new THREE.Object3D();
+  const c = new THREE.Color();
+
+  spots.forEach((p, idx) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.scale.set(p.s, p.s * 0.55, p.s);
+    dummy.updateMatrix();
+    inst.setMatrixAt(idx, dummy.matrix);
+    c.setHex(p.col);
+    inst.setColorAt(idx, c);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  return inst;
+}
+
+/**
+ * Slender waterfront reed / cattail cluster for ponds, brooks, and castle moats.
+ */
+export function createShoreReedCluster(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const stalkMat = new THREE.MeshStandardMaterial({ color: 0x4b7438, roughness: 0.8 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0x5c3820, roughness: 0.9 });
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI * 2) / 6;
+    const h = 0.52 + (i % 3) * 0.14;
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, h, 6), stalkMat);
+    stalk.position.set(Math.cos(a) * 0.09, h * 0.5, Math.sin(a) * 0.09);
+    stalk.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.12;
+    g.add(stalk);
+
+    if (i % 2 === 0) {
+      const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.1, 4, 6), tipMat);
+      head.position.set(Math.cos(a) * 0.11, h - 0.08, Math.sin(a) * 0.11);
+      g.add(head);
+    }
+  }
+  g.scale.setScalar(scale);
+  return g;
+}
+

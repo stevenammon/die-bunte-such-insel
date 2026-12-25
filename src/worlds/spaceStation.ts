@@ -91,17 +91,42 @@ export function buildSpaceStationWorld(): BuiltWorld {
 
   const core = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.62, 1),
-    glowMat(0x4fc3f7, 1.35),
+    glowMat(0x4fc3f7, 1.45),
   );
   core.position.y = 1.32;
   dome.add(core);
+
+  const domeLight = new THREE.PointLight(0x52c8ff, 2.4, 8.0, 2);
+  domeLight.position.set(0, 1.4, 0);
+  dome.add(domeLight);
 
   const airlock = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.96, 0.94), titanium);
   airlock.position.set(0, 0.48, 2.15);
   dome.add(airlock);
 
+  // Ribbed pressurized corridor tube extending from side of Bio-Dome
+  const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.65, 16), titanium);
+  tunnel.rotation.z = Math.PI / 2;
+  tunnel.position.set(-2.35, 0.56, 0);
+  dome.add(tunnel);
+  for (const rx of [-1.95, -2.35, -2.75]) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.04, 8, 16), darkAlloy);
+    rib.rotation.y = Math.PI / 2;
+    rib.position.set(rx, 0.56, 0);
+    dome.add(rib);
+  }
+
   dome.position.set(-1.6, getGroundY(-1.6, -2.0) - 0.1, -2.0);
   b.addObstacle('bio-dome', dome, 0.2);
+
+  // Braided lunar power conduit cables running cleanly along ground from Solar Array to Bio-Dome
+  const cableMat = metalMat(0xc89a34, 0.35);
+  const cableCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-4.8, getGroundY(-4.8, 1.2) + 0.05, 1.2),
+    new THREE.Vector3(-3.6, getGroundY(-3.6, 0.1) + 0.05, 0.1),
+    new THREE.Vector3(-2.4, getGroundY(-2.4, -0.7) + 0.05, -0.7),
+  ]);
+  b.addDecorOnly(new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 18, 0.05, 8, false), cableMat));
 
   // Deep-Space Telemetry Radar Dish
   const radarTower = new THREE.Group();
@@ -217,6 +242,21 @@ export function buildSpaceStationWorld(): BuiltWorld {
   planet.add(ring);
   planet.position.set(-15, 9.8, -17);
   b.group.add(planet);
+
+  // Glowing Blue-and-White Earthrise on the opposite horizon
+  const earth = new THREE.Group();
+  const earthSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(2.1, 28, 22),
+    pbrSurfaceMat('foliage', { tint: 0x3b82c4, normalScale: 0.3, roughness: 0.62 }),
+  );
+  earth.add(earthSphere);
+  const earthHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(2.26, 24, 18),
+    glassMat(0x7dd3fc, 0.24, 0.08),
+  );
+  earth.add(earthHalo);
+  earth.position.set(16, 10.5, -18);
+  b.group.add(earth);
 
   // Orbiting Reconnaissance Satellite
   const satPivot = new THREE.Group();

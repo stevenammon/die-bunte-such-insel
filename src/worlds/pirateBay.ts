@@ -7,15 +7,19 @@ import {
 import {
   createCirclingSeagulls,
   createCoastalFoamRing,
+  createInstancedBushes,
+  createInstancedFerns,
   createInstancedGrass,
   createInstancedPebbles,
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createBarrel,
+  createCoastalCliffCluster,
   createOrganicIslandTerrain,
   createPalmTree,
   createRock,
+  createSoftGroundPatch,
   createWoodenPerchPost,
   WorldSceneBuilder,
 } from './shared/helpers';
@@ -43,29 +47,17 @@ export function buildPirateBayWorld(): BuiltWorld {
   });
   b.addGround(terrain);
 
-  // Organic coastal grass clearing with high-density vertices conforming seamlessly to terrain
-  const grassGeo = new THREE.PlaneGeometry(8.2, 8.2, 40, 40);
-  grassGeo.rotateX(-Math.PI / 2);
-  const gPos = grassGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < gPos.count; i++) {
-    const lx = gPos.getX(i);
-    const lz = gPos.getZ(i);
-    const dist = Math.hypot(lx, lz);
-    const ang = Math.atan2(lz, lx);
-    const edgeR = 3.7 + 0.32 * Math.sin(ang * 3 + 1.1) + 0.18 * Math.cos(ang * 5);
-    const gx = lx - 0.6;
-    const gz = lz - 0.9;
-    const baseY = getGroundY(gx, gz);
-    // Smoothly tuck grass edge beneath sand beyond edgeR for a natural irregular turf boundary
-    const offset = dist < edgeR ? 0.025 * (1 - (dist / edgeR) * 0.4) : -0.14;
-    gPos.setY(i, baseY + offset);
-  }
-  grassGeo.computeVertexNormals();
-  const grassPatch = new THREE.Mesh(
-    grassGeo,
-    pbrSurfaceMat('grass', { tint: 0x86a360, normalScale: 1.25, repeat: [5, 5] }),
-  );
-  grassPatch.position.set(-0.6, 0, -0.9);
+  // Soft-feathered organic grass clearing (zero harsh seam against beach sand)
+  const grassPatch = createSoftGroundPatch({
+    centerX: -0.6,
+    centerZ: -0.9,
+    size: 8.6,
+    surface: 'grass',
+    tint: 0x86a360,
+    repeat: [5, 5],
+    getGroundY,
+    seed: 2.4,
+  });
   b.addGround(grassPatch);
 
   // Photorealistic turquoise-blue reflective coastal ocean
@@ -83,14 +75,42 @@ export function buildPirateBayWorld(): BuiltWorld {
   const whitePlaster = pbrSurfaceMat('plaster', { tint: 0xebe6dc, normalScale: 1.1, repeat: [3, 2] });
   const redPlaster = pbrSurfaceMat('plaster', { tint: 0xa83228, normalScale: 1.1, repeat: [3, 2] });
   const ironMat = metalMat(0x28303a, 0.36);
+  const timberDoorMat = pbrSurfaceMat('wood', { tint: 0x5c3a20, normalScale: 1.4 });
 
-  // Heavy masonry stone plinth at base
+  // Heavy masonry stone plinth at base + cornice ledge
   const plinth = new THREE.Mesh(
     new THREE.CylinderGeometry(1.12, 1.24, 0.55, 24),
     pbrSurfaceMat('stone', { tint: 0xa8a298, normalScale: 1.5 }),
   );
   plinth.position.y = 0.27;
   lighthouse.add(plinth);
+  const plinthCornice = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.18, 1.14, 0.08, 24),
+    pbrSurfaceMat('stone', { tint: 0xc2bcb2, normalScale: 1.3 }),
+  );
+  plinthCornice.position.y = 0.56;
+  lighthouse.add(plinthCornice);
+
+  // Arched wooden lighthouse entrance door + tower porthole windows
+  const lhDoor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.82, 0.16), timberDoorMat);
+  lhDoor.position.set(-0.68, 0.94, 0.72);
+  lhDoor.rotation.y = -0.75;
+  lighthouse.add(lhDoor);
+
+  for (const [wy, ang] of [
+    [1.92, -0.6],
+    [3.08, -0.95],
+  ] as [number, number][]) {
+    const r = 1.0 - wy * 0.085;
+    const frame = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.032, 8, 16), ironMat);
+    frame.position.set(Math.sin(ang) * r, wy, Math.cos(ang) * r);
+    frame.rotation.y = ang;
+    lighthouse.add(frame);
+    const pane = new THREE.Mesh(new THREE.CircleGeometry(0.12, 14), glowMat(0xffe094, 0.9));
+    pane.position.set(Math.sin(ang) * (r + 0.01), wy, Math.cos(ang) * (r + 0.01));
+    pane.rotation.y = ang;
+    lighthouse.add(pane);
+  }
 
   const stripes = [whitePlaster, redPlaster, whitePlaster, redPlaster, whitePlaster];
   for (let i = 0; i < stripes.length; i++) {
@@ -104,7 +124,7 @@ export function buildPirateBayWorld(): BuiltWorld {
     lighthouse.add(seg);
   }
 
-  // Wrought-iron walkway gallery & railing
+  // Wrought-iron walkway gallery & vertical railing stanchions
   const gallery = new THREE.Mesh(
     new THREE.CylinderGeometry(0.92, 0.84, 0.16, 24),
     ironMat,
@@ -118,8 +138,14 @@ export function buildPirateBayWorld(): BuiltWorld {
   railRing.rotation.x = Math.PI / 2;
   railRing.position.y = 4.28;
   lighthouse.add(railRing);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI * 2) / 8;
+    const stanchion = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.28, 6), ironMat);
+    stanchion.position.set(Math.cos(a) * 0.88, 4.14, Math.sin(a) * 0.88);
+    lighthouse.add(stanchion);
+  }
 
-  // Glass lantern housing + glowing Fresnel core
+  // Glass lantern housing + glowing Fresnel core + warm PointLight
   const lanternGlass = new THREE.Mesh(
     new THREE.CylinderGeometry(0.56, 0.56, 0.72, 20),
     glassMat(0xfff4cc, 0.45, 0.06),
@@ -129,10 +155,14 @@ export function buildPirateBayWorld(): BuiltWorld {
 
   const fresnelBulb = new THREE.Mesh(
     new THREE.SphereGeometry(0.28, 16, 12),
-    glowMat(0xffea94, 1.8),
+    glowMat(0xffea94, 1.9),
   );
   fresnelBulb.position.y = 4.4;
   lighthouse.add(fresnelBulb);
+
+  const lanternLight = new THREE.PointLight(0xffe296, 2.2, 8.5, 2);
+  lanternLight.position.y = 4.45;
+  lighthouse.add(lanternLight);
 
   const roof = new THREE.Mesh(
     new THREE.ConeGeometry(0.76, 0.78, 20),
@@ -140,6 +170,11 @@ export function buildPirateBayWorld(): BuiltWorld {
   );
   roof.position.y = 5.14;
   lighthouse.add(roof);
+
+  // Iron lightning finial spire atop roof
+  const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.035, 0.42, 8), ironMat);
+  finial.position.y = 5.68;
+  lighthouse.add(finial);
 
   // Volumetric-feeling rotating lighthouse beam
   const beamPivot = new THREE.Group();
@@ -266,16 +301,47 @@ export function buildPirateBayWorld(): BuiltWorld {
   forestay.rotation.x = 0.65;
   ship.add(forestay);
 
+  // Second upper topsail + yardarm + brass gunports along hull + steering helm
+  const topYard = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.68, 10), hullWood);
+  topYard.rotation.z = Math.PI / 2;
+  topYard.position.set(0, 4.65, 0.3);
+  ship.add(topYard);
+  const topsail = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.82), canvasMat);
+  topsail.position.set(0, 4.28, 0.34);
+  ship.add(topsail);
+
+  const brassMat = metalMat(0xc89a34, 0.28);
+  for (const s of [-1, 1]) {
+    for (const gz of [-0.65, 0.15, 0.95]) {
+      const port = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.22), brassMat);
+      port.position.set(s * 0.92, 0.62, gz);
+      ship.add(port);
+    }
+  }
+  const helm = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.028, 8, 14), hullWood);
+  helm.position.set(0, 1.65, -0.78);
+  ship.add(helm);
+
   ship.position.set(-7.6, -0.05, 5.2);
   ship.rotation.y = 0.72;
   b.addDecorOnly(ship);
 
-  // Weathered wooden dock leading toward the ship
+  // Weathered wooden dock with water pilings & rope-wrapped bollards
   const dock = new THREE.Group();
   for (let i = 0; i < 7; i++) {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.1, 0.4), deckWood);
     plank.position.set(0, 0.34, i * 0.46);
     dock.add(plank);
+  }
+  for (const [px, pz] of [
+    [-0.65, 0.5],
+    [0.65, 0.5],
+    [-0.65, 2.6],
+    [0.65, 2.6],
+  ] as [number, number][]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 1.45, 10), hullWood);
+    post.position.set(px, 0.0, pz);
+    dock.add(post);
   }
   dock.position.set(-4.3, 0, 5.1);
   dock.rotation.y = -0.58;
@@ -400,6 +466,44 @@ export function buildPirateBayWorld(): BuiltWorld {
     seed: 202,
   });
   b.group.add(pebbles);
+
+  // Tier-2 coastal ferns & shrubs framing the feathered grass clearing
+  const ferns = createInstancedFerns({
+    count: 55,
+    centerX: -0.6,
+    centerZ: -0.9,
+    minRadius: 1.8,
+    maxRadius: 3.7,
+    getGroundY,
+    obstacles: b.obstacles,
+    seed: 203,
+  });
+  b.group.add(ferns);
+
+  const shrubs = createInstancedBushes({
+    count: 18,
+    centerX: -0.6,
+    centerZ: -0.9,
+    minRadius: 2.2,
+    maxRadius: 3.9,
+    getGroundY,
+    obstacles: b.obstacles,
+    scaleRange: [0.55, 0.95],
+    seed: 204,
+  });
+  b.group.add(shrubs);
+
+  // Offshore weathered coastal sea-stacks outside playRadius
+  for (const [cx, cz, s, ry] of [
+    [-9.1, -4.6, 1.25, 0.5],
+    [9.4, -3.4, 1.05, 1.9],
+    [8.2, 5.8, 0.85, 2.7],
+  ] as [number, number, number, number][]) {
+    const cliff = createCoastalCliffCluster(s, 0x747a80);
+    cliff.position.set(cx, 0, cz);
+    cliff.rotation.y = ry;
+    b.addDecorOnly(cliff);
+  }
 
   const foam = createCoastalFoamRing(islandRadius, 2.7, -0.055);
   b.group.add(foam.mesh);

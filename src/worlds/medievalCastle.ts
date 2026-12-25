@@ -6,17 +6,22 @@ import {
 } from '../graphics/atmosphere';
 import {
   createCoastalFoamRing,
+  createInstancedBushes,
   createInstancedGrass,
   createInstancedPebbles,
+  createInstancedWildflowers,
+  createShoreReedCluster,
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
   createBarrel,
+  createCoastalCliffCluster,
   createOakTree,
   createOrganicIslandTerrain,
+  createSoftGroundPatch,
   WorldSceneBuilder,
 } from './shared/helpers';
-import { metalMat, pbrSurfaceMat } from './shared/materials';
+import { glowMat, metalMat, pbrSurfaceMat } from './shared/materials';
 
 export function buildMedievalCastleWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -44,47 +49,87 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   const moat = createPhotorealWater(65, 0x104c68, sunDir, -0.09);
   b.addGround(moat.mesh);
 
-  // High-density terrain-conforming weathered cobblestone courtyard
-  const courtGeo = new THREE.PlaneGeometry(9.6, 9.6, 40, 40);
-  courtGeo.rotateX(-Math.PI / 2);
-  const cPos = courtGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < cPos.count; i++) {
-    const lx = cPos.getX(i);
-    const lz = cPos.getZ(i);
-    const dist = Math.hypot(lx, lz);
-    const cx = lx;
-    const cz = lz + 0.5;
-    const baseY = getGroundY(cx, cz);
-    cPos.setY(i, baseY + (dist <= 4.55 ? 0.025 : -0.14));
-  }
-  courtGeo.computeVertexNormals();
-  const courtyard = new THREE.Mesh(
-    courtGeo,
-    pbrSurfaceMat('cobble', { tint: 0xcbc7be, normalScale: 1.4, repeat: [6, 6] }),
-  );
-  courtyard.position.set(0, 0, 0.5);
+  // Soft-feathered cobblestone courtyard melting seamlessly into castle meadow
+  const courtyard = createSoftGroundPatch({
+    centerX: 0,
+    centerZ: 0.5,
+    size: 9.6,
+    surface: 'cobble',
+    tint: 0xcbc7be,
+    repeat: [6, 6],
+    getGroundY,
+    seed: 7.4,
+  });
   b.addGround(courtyard);
 
-  // Heavy Timber Drawbridge over the moat
+  // Heavy Timber Drawbridge over the moat with iron chains & timber side beams
   const timber = pbrSurfaceMat('wood', { tint: 0x755236, normalScale: 1.5 });
-  const drawbridge = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 3.25), timber);
+  const ironMat = metalMat(0x2a3038, 0.4);
+  const drawbridge = new THREE.Group();
+  drawbridge.add(new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 3.25), timber));
+  for (const s of [-1, 1]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 3.3), timber);
+    beam.position.set(s * 1.05, 0.08, 0);
+    drawbridge.add(beam);
+    // Iron drawbridge chain slanting up toward gatehouse
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), ironMat);
+    chain.position.set(s * 0.98, 0.92, -0.75);
+    chain.rotation.x = 0.62;
+    drawbridge.add(chain);
+  }
   drawbridge.position.set(0, 0.34, 7.2);
   b.addDecorOnly(drawbridge);
 
-  // Authentic Ashlar Stone Medieval Castle Keep
+  // Authentic Ashlar Stone Medieval Castle Keep with portcullis, arrow slits & flaming sconces
   const castle = new THREE.Group();
   const stoneMat = pbrSurfaceMat('stone', { tint: 0xd4cfc4, normalScale: 1.6, repeat: [4, 3] });
   const darkStone = pbrSurfaceMat('stone', { tint: 0xa6a298, normalScale: 1.6, repeat: [2, 2] });
-  const ironMat = metalMat(0x2a3038, 0.4);
 
   const mainKeep = new THREE.Mesh(new THREE.BoxGeometry(3.45, 2.75, 2.45), stoneMat);
   mainKeep.position.y = 1.37;
   castle.add(mainKeep);
 
-  // Recessed timber portcullis gate + iron grille
+  // Recessed timber gate + wrought-iron portcullis bars + stone arch surround
+  const gateFrame = new THREE.Mesh(new THREE.BoxGeometry(1.24, 1.52, 0.14), darkStone);
+  gateFrame.position.set(0, 0.76, 1.2);
+  castle.add(gateFrame);
   const gate = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.38, 0.16), timber);
   gate.position.set(0, 0.69, 1.22);
   castle.add(gate);
+  for (const bx of [-0.32, -0.11, 0.11, 0.32]) {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.36, 6), ironMat);
+    bar.position.set(bx, 0.69, 1.32);
+    castle.add(bar);
+  }
+  for (const by of [0.36, 0.72, 1.08]) {
+    const hbar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.96, 6), ironMat);
+    hbar.rotation.z = Math.PI / 2;
+    hbar.position.set(0, by, 1.32);
+    castle.add(hbar);
+  }
+
+  // Flaming wall sconce torches flanking the castle gate + warm flickering PointLight
+  const flameMat = glowMat(0xff9b38, 2.0);
+  for (const s of [-1, 1]) {
+    const bracket = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.36, 6), ironMat);
+    bracket.position.set(s * 0.88, 1.24, 1.32);
+    bracket.rotation.x = 0.25;
+    castle.add(bracket);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 8), flameMat);
+    flame.position.set(s * 0.88, 1.48, 1.38);
+    castle.add(flame);
+  }
+  const gateLight = new THREE.PointLight(0xffa44a, 2.2, 7.2, 2);
+  gateLight.position.set(0, 1.55, 1.85);
+  castle.add(gateLight);
+
+  // Dark arrow-slit windows along upper keep wall
+  const slitMat = new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 0.9 });
+  for (const sx of [-0.95, 0, 0.95]) {
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.06), slitMat);
+    slit.position.set(sx, 2.08, 1.24);
+    castle.add(slit);
+  }
 
   const flags: THREE.Mesh[] = [];
   const towerCorners: [number, number, number][] = [
@@ -241,6 +286,42 @@ export function buildMedievalCastleWorld(): BuiltWorld {
     seed: 602,
   });
   b.group.add(pebbles);
+
+  b.group.add(
+    createInstancedBushes({
+      count: 24,
+      maxRadius: islandRadius * 0.82,
+      getGroundY,
+      obstacles: b.obstacles,
+      seed: 603,
+      filter: (x, z) => Math.hypot(x, z - 0.5) > 4.6,
+    }),
+  );
+  b.group.add(
+    createInstancedWildflowers({
+      count: 100,
+      maxRadius: islandRadius * 0.82,
+      getGroundY,
+      obstacles: b.obstacles,
+      seed: 604,
+      filter: (x, z) => Math.hypot(x, z - 0.5) > 4.65,
+    }),
+  );
+  for (const ang of [0.6, 2.4, -0.8, -2.5]) {
+    const rx = Math.cos(ang) * (islandRadius - 0.25);
+    const rz = Math.sin(ang) * (islandRadius - 0.25);
+    const reed = createShoreReedCluster(1.0);
+    reed.position.set(rx, getGroundY(rx, rz) - 0.05, rz);
+    b.addDecorOnly(reed);
+  }
+  for (const [cx, cz, s] of [
+    [-9.2, -3.5, 1.15],
+    [9.2, -3.9, 1.0],
+  ] as [number, number, number][]) {
+    const cliff = createCoastalCliffCluster(s, 0x7c8086);
+    cliff.position.set(cx, 0, cz);
+    b.addDecorOnly(cliff);
+  }
 
   const foam = createCoastalFoamRing(islandRadius, 7.9, -0.065);
   b.group.add(foam.mesh);

@@ -6,11 +6,16 @@ import {
 } from '../graphics/atmosphere';
 import {
   createCoastalFoamRing,
+  createInstancedBushes,
+  createInstancedFerns,
   createInstancedGrass,
   createInstancedPebbles,
+  createInstancedWildflowers,
+  createShoreReedCluster,
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createCoastalCliffCluster,
   createOakTree,
   createOrganicIslandTerrain,
   createPineTree,
@@ -109,21 +114,57 @@ export function buildMagicForestWorld(): BuiltWorld {
   bridge.position.set(0.3, getGroundY(0.3, 1.1), 1.1);
   b.addDecorOnly(bridge);
 
-  // Ancient Gnarled Woodland Treehouse
+  // Ancient Gnarled Woodland Treehouse with roots, balcony, ladder & fairy lanterns
   const treehouse = new THREE.Group();
   const barkMat = pbrSurfaceMat('bark', { tint: 0x6b503b, normalScale: 1.6 });
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.56, 2.95, 18), barkMat);
   trunk.position.y = 1.48;
   treehouse.add(trunk);
 
+  // Spreading gnarled surface roots gripping the forest floor
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5 + 0.3;
+    const rootCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(a) * 1.15, 0.55, Math.sin(a) * 1.15),
+      new THREE.Vector3(Math.cos(a) * 1.75, 0.16, Math.sin(a) * 1.75),
+      new THREE.Vector3(Math.cos(a) * 2.15, -0.08, Math.sin(a) * 2.15),
+    ]);
+    treehouse.add(new THREE.Mesh(new THREE.TubeGeometry(rootCurve, 10, 0.14, 8, false), barkMat));
+  }
+
   const door = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 18), timber);
   door.rotation.x = Math.PI / 2;
   door.position.set(0, 0.68, 1.34);
   treehouse.add(door);
 
-  const warmWin = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), glowMat(0xffd97d, 1.35));
-  warmWin.position.set(0.66, 1.88, 1.08);
+  // Timber balcony & small wooden ladder
+  const balcony = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.65), timber);
+  balcony.position.set(0.45, 1.5, 1.38);
+  treehouse.add(balcony);
+  for (const lx of [-0.14, 0.14]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.52, 6), timber);
+    rail.position.set(0.85 + lx, 0.78, 1.62);
+    rail.rotation.x = -0.18;
+    treehouse.add(rail);
+  }
+  for (let r = 0; r < 5; r++) {
+    const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 6), timber);
+    rung.rotation.z = Math.PI / 2;
+    rung.position.set(0.85, 0.28 + r * 0.27, 1.7 - r * 0.05);
+    treehouse.add(rung);
+  }
+
+  const warmWin = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), glowMat(0xffd97d, 1.6));
+  warmWin.position.set(0.66, 1.92, 1.08);
   treehouse.add(warmWin);
+
+  // Hanging warm fairy lantern + PointLight
+  const fairyLamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), glowMat(0xffd275, 1.9));
+  fairyLamp.position.set(-0.2, 1.48, 1.64);
+  treehouse.add(fairyLamp);
+  const treeLight = new THREE.PointLight(0xffcf70, 2.0, 6.8, 2);
+  treeLight.position.set(0.2, 1.75, 1.75);
+  treehouse.add(treeLight);
 
   const foliage = pbrSurfaceMat('foliage', { tint: 0x42723c, normalScale: 1.5 });
   const roof1 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 20, 14), foliage);
@@ -152,7 +193,7 @@ export function buildMagicForestWorld(): BuiltWorld {
   m3.position.set(4.5, getGroundY(4.5, 2.2) - 0.06, 2.2);
   b.addObstacle('giant-mushroom-3', m3, 0.12);
 
-  // Refractive Quartz Crystal Cluster
+  // Refractive Quartz Crystal Cluster with cool turquoise PointLight
   const crystals = new THREE.Group();
   const cMat = glassMat(0x52c4e0, 0.78, 0.08);
   for (let i = 0; i < 4; i++) {
@@ -161,6 +202,9 @@ export function buildMagicForestWorld(): BuiltWorld {
     shard.rotation.z = (i - 1.5) * 0.22;
     crystals.add(shard);
   }
+  const crystalLight = new THREE.PointLight(0x4fd1e8, 1.8, 5.5, 2);
+  crystalLight.position.set(0, 0.9, 0);
+  crystals.add(crystalLight);
   crystals.position.set(2.6, getGroundY(2.6, 4.1) - 0.05, 4.1);
   b.addObstacle('crystal-cluster', crystals);
 
@@ -239,6 +283,58 @@ export function buildMagicForestWorld(): BuiltWorld {
     seed: 302,
   });
   b.group.add(pebbles);
+
+  // Tier-2 woodland flora: dense ferns, mossy bushes, wildflowers & brook reeds
+  b.group.add(
+    createInstancedFerns({
+      count: 95,
+      maxRadius: islandRadius * 0.8,
+      getGroundY,
+      obstacles: b.obstacles,
+      colorA: 0x2a5a30,
+      colorB: 0x528a44,
+      seed: 303,
+    }),
+  );
+  b.group.add(
+    createInstancedBushes({
+      count: 28,
+      maxRadius: islandRadius * 0.78,
+      getGroundY,
+      obstacles: b.obstacles,
+      colorA: 0x2d5830,
+      colorB: 0x4c7c3e,
+      seed: 304,
+    }),
+  );
+  b.group.add(
+    createInstancedWildflowers({
+      count: 120,
+      maxRadius: islandRadius * 0.78,
+      getGroundY,
+      obstacles: b.obstacles,
+      palette: [0xc4b5fd, 0xf9a8d4, 0xfef08a, 0x99f6e4],
+      seed: 305,
+    }),
+  );
+  for (const [rx, rz] of [
+    [1.3, 2.5],
+    [-0.9, -1.6],
+    [1.1, -3.5],
+    [-0.5, 4.5],
+  ] as [number, number][]) {
+    const reed = createShoreReedCluster(1.0);
+    reed.position.set(rx, getGroundY(rx, rz) - 0.04, rz);
+    b.addDecorOnly(reed);
+  }
+  for (const [cx, cz, s] of [
+    [-9.2, -3.2, 1.1],
+    [9.1, -4.4, 1.0],
+  ] as [number, number, number][]) {
+    const cliff = createCoastalCliffCluster(s, 0x6a726c);
+    cliff.position.set(cx, 0, cz);
+    b.addDecorOnly(cliff);
+  }
 
   const foam = createCoastalFoamRing(islandRadius, 4.1, -0.07);
   b.group.add(foam.mesh);

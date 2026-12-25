@@ -11,6 +11,7 @@ import {
 } from '../graphics/microDetails';
 import type { BuiltWorld } from '../types/game';
 import {
+  createCoastalCliffCluster,
   createOrganicIslandTerrain,
   createPineTree,
   createRock,
@@ -89,7 +90,7 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   chaletDoor.position.set(0, 0.72, 1.11);
   chalet.add(chaletDoor);
 
-  const warmWin = glowMat(0xffd97d, 1.35);
+  const warmWin = glowMat(0xffd97d, 1.55);
   for (const wx of [-0.8, 0.8]) {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), timber);
     frame.position.set(wx, 1.18, 1.11);
@@ -97,7 +98,41 @@ export function buildSnowAlpsWorld(): BuiltWorld {
     const w = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.12), warmWin);
     w.position.set(wx, 1.18, 1.11);
     chalet.add(w);
+    const mV = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.4, 0.14), timber);
+    mV.position.set(wx, 1.18, 1.11);
+    const mH = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.03, 0.14), timber);
+    mH.position.set(wx, 1.18, 1.11);
+    chalet.add(mV, mH);
   }
+
+  // Cozy warm PointLight spilling golden window glow onto the snow
+  const chaletLight = new THREE.PointLight(0xffcf7a, 2.2, 7.0, 2);
+  chaletLight.position.set(0, 1.35, 1.65);
+  chalet.add(chaletLight);
+
+  // Translucent crystalline icicles hanging along the front chalet roof eaves
+  const icicleMat = glassMat(0xd6f0ff, 0.72, 0.04);
+  for (let i = -3; i <= 3; i++) {
+    const ic = new THREE.Mesh(
+      new THREE.ConeGeometry(0.032, 0.22 + (Math.abs(i) % 2) * 0.1, 6),
+      icicleMat,
+    );
+    ic.rotation.x = Math.PI;
+    ic.position.set(i * 0.28, 1.68 + (1 - Math.abs(i) / 3) * 0.45, 1.32);
+    chalet.add(ic);
+  }
+
+  // Neatly stacked firewood logs sheltered against side wall
+  const logMat = pbrSurfaceMat('bark', { tint: 0x6b4a2e, normalScale: 1.4 });
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3 - row; col++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.56, 8), logMat);
+      log.rotation.z = Math.PI / 2;
+      log.position.set(1.48, 0.54 + row * 0.11, -0.35 + col * 0.13 + row * 0.06);
+      chalet.add(log);
+    }
+  }
+
   const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.05, 0.4), stone);
   chimney.position.set(0.66, 2.48, -0.45);
   chalet.add(chimney);
@@ -233,6 +268,18 @@ export function buildSnowAlpsWorld(): BuiltWorld {
 
   const foam = createCoastalFoamRing(islandRadius, 6.3, -0.075);
   b.group.add(foam.mesh);
+
+  // Offshore glacial rock outcrops rising from the icy fjord
+  for (const [cx, cz, s, ry] of [
+    [-9.2, -3.6, 1.2, 0.7],
+    [9.1, -4.2, 1.05, 1.9],
+    [8.8, 4.4, 0.9, 2.8],
+  ] as [number, number, number, number][]) {
+    const cliff = createCoastalCliffCluster(s, 0xb2c2d0);
+    cliff.position.set(cx, 0, cz);
+    cliff.rotation.y = ry;
+    b.addDecorOnly(cliff);
+  }
 
   const smokeOrigin = new THREE.Vector3(-1.95, getGroundY(-2.5, -2.2) + 3.05, -2.7);
   const smoke = createChimneySmoke(smokeOrigin);
