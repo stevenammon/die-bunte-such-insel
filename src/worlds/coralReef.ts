@@ -141,6 +141,7 @@ export function buildCoralReefWorld(): BuiltWorld {
   wreck.position.set(-2.3, getGroundY(-2.3, -2.3) - 0.12, -2.3);
   wreck.rotation.y = 0.5;
   wreck.rotation.z = 0.08;
+  upgradePropWithScannedGltf('yellow_submarine', wreck, 3.85, Math.PI / 2, 0);
   b.addObstacle('reef-submarine-wreck', wreck, 0.15);
 
   // Coral-encrusted stone pedestal for the Pearl Clam
@@ -234,6 +235,7 @@ export function buildCoralReefWorld(): BuiltWorld {
     const r = 4.6 + (i % 3) * 1.1;
     f.position.set(Math.cos(a) * r, ((i % 3) - 1) * 0.55, Math.sin(a) * r);
     f.rotation.y = -a;
+    upgradePropWithScannedGltf('tropical_fish', f, 0.58, 0, 0, true);
     schoolPivot.add(f);
   }
   b.group.add(schoolPivot);

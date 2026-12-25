@@ -23,6 +23,7 @@ import {
   WorldSceneBuilder,
 } from './shared/helpers';
 import { clearcoatMat, glassMat, glowMat, pbrSurfaceMat } from './shared/materials';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 
 export function buildDinoJungleWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -105,6 +106,7 @@ export function buildDinoJungleWorld(): BuiltWorld {
   const vz = -3.1;
   const vy = getGroundY(vx, vz);
   volcano.position.set(vx, vy - 0.15, vz);
+  upgradePropWithScannedGltf('erupting_volcano', volcano, 5.75, 0.2, 0);
   b.addObstacle('dino-volcano', volcano, 0.25);
 
   // Dedicated flat basalt pedestal beside the volcano for the Volcano Ruby
@@ -204,6 +206,7 @@ export function buildDinoJungleWorld(): BuiltWorld {
   wingR.position.x = 0.48;
   ptero.add(wingL, wingR);
   ptero.position.set(6.4, 0, 0);
+  upgradePropWithScannedGltf('pterodactyl', ptero, 2.55, 0, 0, true);
   pteroPivot.add(ptero);
   b.group.add(pteroPivot);
 

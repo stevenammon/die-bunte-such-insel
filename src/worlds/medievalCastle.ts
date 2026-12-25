@@ -30,6 +30,7 @@ import {
   WorldSceneBuilder,
 } from './shared/helpers';
 import { glowMat, metalMat, pbrSurfaceMat } from './shared/materials';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 
 export function buildMedievalCastleWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -190,6 +191,7 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   }
 
   castle.position.set(0, getGroundY(0, -3.2) - 0.08, -3.2);
+  upgradePropWithScannedGltf('castle_keep', castle, 5.75, 0, 0);
   b.addObstacle('castle-keep', castle, 0.18);
 
   // Woven Canvas Medieval Tournament Pavilion
@@ -227,6 +229,7 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   wellRoof.rotation.y = Math.PI / 4;
   well.add(wellRoof);
   well.position.set(3.4, getGroundY(3.4, 2.0) - 0.05, 2.0);
+  upgradePropWithScannedGltf('stone_well', well, 2.25, 0.35, 0);
   b.addObstacle('courtyard-well', well);
 
   // Carved Stone Royal Pedestal in courtyard (for the Crown)
@@ -405,6 +408,7 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   drWingR.position.x = 0.46;
   skyDragon.add(drWingL, drWingR);
   skyDragon.position.set(6.5, 0, 0);
+  upgradePropWithScannedGltf('flying_dragon', skyDragon, 2.65, 0, 0, true);
   dragonPivot.add(skyDragon);
   b.group.add(dragonPivot);
 
@@ -420,6 +424,8 @@ export function buildMedievalCastleWorld(): BuiltWorld {
         f.rotation.y = Math.sin(elapsed * 3.8 + idx) * 0.22;
       });
       dragonPivot.rotation.y = elapsed * 0.38;
+      skyDragon.position.y = Math.sin(elapsed * 1.4) * 0.35;
+      skyDragon.rotation.z = -0.22 + Math.sin(elapsed * 2.2) * 0.1;
       drWingL.rotation.z = Math.sin(elapsed * 5.0) * 0.36;
       drWingR.rotation.z = -Math.sin(elapsed * 5.0) * 0.36;
       moat.update(dt);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TimeOfDay, WorldId } from '../types/game';
 import { clearcoatMat, plushMat } from '../worlds/shared/materials';
+import { upgradePropWithScannedGltf } from '../worlds/shared/propAssets';
 
 // ============================================================================
 // 1. VOLUMETRIC GOLDEN SUNBEAMS (GOD RAYS) FOR OUTDOOR WORLDS
@@ -331,6 +332,7 @@ export function createSoaringEagles(count = 2): {
     const rightW = new THREE.Mesh(wingGeo, bodyMat);
     rightW.scale.x = -1;
     root.add(leftW, rightW);
+    upgradePropWithScannedGltf('flying_eagle', root, 2.25, 0, 0, true);
     group.add(root);
 
     eagles.push({
@@ -355,7 +357,7 @@ export function createSoaringEagles(count = 2): {
           Math.sin(ang) * e.radius,
         );
         e.root.rotation.y = -ang;
-        e.root.rotation.z = -0.22; // Graceful banking turn
+        e.root.rotation.z = -0.22 + Math.sin(elapsed * 1.6 + e.phase) * 0.08;
         const glide = 0.08 + Math.sin(elapsed * 2.2 + e.phase) * 0.14;
         e.leftW.rotation.z = glide;
         e.rightW.rotation.z = -glide;
@@ -413,6 +415,7 @@ export function createGlidingMantaRay(): {
   tail.position.set(0, 0, -1.1);
   root.add(tail);
 
+  upgradePropWithScannedGltf('manta_ray', root, 2.85, 0, 0, true);
   group.add(root);
 
   return {

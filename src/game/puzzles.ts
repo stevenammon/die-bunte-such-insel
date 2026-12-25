@@ -11,6 +11,7 @@ import {
   glowMat,
   pbrSurfaceMat,
 } from '../worlds/shared/materials';
+import { upgradePropWithScannedGltf } from '../worlds/shared/propAssets';
 import { CHAIN_PUZZLE_SPECS } from './gameModes';
 
 const MOUND_THEME_BY_WORLD: Record<
@@ -251,5 +252,6 @@ export function createLeapingDolphinMesh(): THREE.Group {
   tail.position.set(0, 0.02, -0.58);
   g.add(tail);
 
+  upgradePropWithScannedGltf('leaping_dolphin', g, 1.55, 0, 0, true);
   return g;
 }

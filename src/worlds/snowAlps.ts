@@ -188,6 +188,7 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   gondolaPivot.position.set(0.85, 3.32, 0);
   const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 8), steel);
   hanger.position.y = -0.36;
+  hanger.userData.preserveOnUpgrade = true;
   gondolaPivot.add(hanger);
   const cabin = new THREE.Mesh(
     new THREE.BoxGeometry(0.76, 0.66, 0.62),
@@ -201,6 +202,7 @@ export function buildSnowAlpsWorld(): BuiltWorld {
   );
   cabinWin.position.y = -0.88;
   gondolaPivot.add(cabinWin);
+  upgradePropWithScannedGltf('ski_gondola', gondolaPivot, 1.15, 0, -1.42);
   lift.add(gondolaPivot);
 
   lift.position.set(0.5, getGroundY(0.5, -4.6) - 0.06, -4.6);

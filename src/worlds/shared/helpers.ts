@@ -985,7 +985,6 @@ export function createOakTree(scale = 1, leafTint = 0x5c9646): THREE.Group {
   g.add(leavesMesh);
 
   g.scale.setScalar(scale);
-  upgradePropWithScannedGltf('oak_tree', g, 3.55, 0, 0);
   return g;
 }
 

@@ -20,7 +20,30 @@ export type ScannedPropKey =
   | 'staghorn_coral'
   | 'brain_coral'
   | 'alpine_chalet'
-  | 'snow_igloo';
+  | 'snow_igloo'
+  | 'castle_keep'
+  | 'stone_well'
+  | 'wooden_cart'
+  | 'flying_dragon'
+  | 'yellow_submarine'
+  | 'manta_ray'
+  | 'tropical_fish'
+  | 'pterodactyl'
+  | 'flying_eagle'
+  | 'seagull'
+  | 'leaping_dolphin'
+  | 'red_lighthouse'
+  | 'wooden_rowboat'
+  | 'erupting_volcano'
+  | 'red_barn'
+  | 'farm_windmill'
+  | 'wooden_bridge'
+  | 'fallen_log'
+  | 'crystal_cluster'
+  | 'orbital_satellite'
+  | 'radar_dish'
+  | 'moon_habitat'
+  | 'ski_gondola';
 
 const PROP_MANIFEST = propManifestData as Partial<Record<ScannedPropKey, string>>;
 const loader = new GLTFLoader();
@@ -58,6 +81,7 @@ export function upgradePropWithScannedGltf(
   targetSize: number,
   rotY = 0,
   yOffset = 0,
+  centerY = false,
 ): void {
   if (typeof window === 'undefined') return;
   const url = PROP_MANIFEST[key];
@@ -69,10 +93,16 @@ export function upgradePropWithScannedGltf(
   void loadScannedPropTemplate(url).then((template) => {
     if (!template) return;
     const normalized = normalizeLoadedModel(template, targetSize, rotY, yOffset);
-    // Replace procedural fallback meshes while preserving any attached PointLights
+    if (centerY) {
+      const b = new THREE.Box3().setFromObject(normalized);
+      const c = new THREE.Vector3();
+      b.getCenter(c);
+      normalized.position.y -= c.y;
+    }
+    // Replace procedural fallback meshes while preserving attached PointLights & flagged VFX
     for (let i = container.children.length - 1; i >= 0; i--) {
       const child = container.children[i];
-      if (!(child as THREE.Light).isLight) {
+      if (!(child as THREE.Light).isLight && !child.userData?.preserveOnUpgrade) {
         container.remove(child);
       }
     }

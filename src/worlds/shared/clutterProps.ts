@@ -173,6 +173,7 @@ export function createBeachedRowboat(scale = 1): THREE.Group {
   g.add(oar);
 
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf('wooden_rowboat', g, 2.35, 0, 0);
   return g;
 }
 
@@ -394,6 +395,7 @@ export function createMedievalCart(scale = 1): THREE.Group {
     g.add(sack);
   }
   g.scale.setScalar(scale);
+  upgradePropWithScannedGltf('wooden_cart', g, 2.15, 0, 0);
   return g;
 }
 

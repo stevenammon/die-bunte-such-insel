@@ -22,7 +22,10 @@ import {
   createWideLandscapeTerrain,
   WorldSceneBuilder,
 } from './shared/helpers';
-import { createScannedWoodenBucket } from './shared/propAssets';
+import {
+  createScannedWoodenBucket,
+  upgradePropWithScannedGltf,
+} from './shared/propAssets';
 import {
   clearcoatMat,
   glassMat,
@@ -159,6 +162,7 @@ export function buildSunnyFarmWorld(): BuiltWorld {
 
   barn.position.set(-2.2, getGroundY(-2.2, -2.5) - 0.06, -2.5);
   barn.rotation.y = 0.28;
+  upgradePropWithScannedGltf('red_barn', barn, 4.95, 0, 0);
   b.addObstacle('farm-barn', barn);
 
   // Tall spinning farm water-pump windmill!
@@ -182,6 +186,7 @@ export function buildSunnyFarmWorld(): BuiltWorld {
   }
   mill.add(rotorPivot);
   mill.position.set(3.4, getGroundY(3.4, -2.8) - 0.06, -2.8);
+  upgradePropWithScannedGltf('farm_windmill', mill, 4.55, -0.35, 0);
   b.addObstacle('farm-windmill', mill);
 
   // Round golden hay bale pedestal for the Straw Hat

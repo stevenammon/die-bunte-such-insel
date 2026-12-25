@@ -246,6 +246,7 @@ export function buildMagicForestWorld(): BuiltWorld {
     bridge.add(new THREE.Mesh(new THREE.TubeGeometry(railCurve, 12, 0.032, 6, false), timber));
   }
   bridge.position.set(0.3, getGroundY(0.3, 1.1), 1.1);
+  upgradePropWithScannedGltf('wooden_bridge', bridge, 2.7, 0, -0.04);
   b.addDecorOnly(bridge);
 
   // Ancient Gnarled Woodland Treehouse with spreading limbs, botanical leaf canopy & glowing fairy lights!
@@ -408,14 +409,19 @@ export function buildMagicForestWorld(): BuiltWorld {
   crystalLight.position.set(0, 0.9, 0);
   crystals.add(crystalLight);
   crystals.position.set(2.6, getGroundY(2.6, 4.1) - 0.05, 4.1);
+  upgradePropWithScannedGltf('crystal_cluster', crystals, 1.85, 0.3, 0);
   b.addObstacle('crystal-cluster', crystals);
 
-  // Mossy fallen bark log
+  // Mossy fallen bark log (upgraded live with real CC0 fallen-tree-log GLB!)
+  const logGroup = new THREE.Group();
   const log = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 2.2, 16), barkMat);
   log.rotation.z = Math.PI / 2;
-  log.rotation.y = 0.4;
-  log.position.set(-3.1, getGroundY(-3.1, 4.1) + 0.36, 4.1);
-  b.addObstacle('mossy-log', log);
+  log.position.y = 0.4;
+  logGroup.add(log);
+  logGroup.position.set(-3.1, getGroundY(-3.1, 4.1) - 0.04, 4.1);
+  logGroup.rotation.y = 0.4;
+  upgradePropWithScannedGltf('fallen_log', logGroup, 2.35, 0, -0.02);
+  b.addObstacle('mossy-log', logGroup);
 
   // Forest Conifers & Oaks
   for (const [i, [x, z, s]] of (

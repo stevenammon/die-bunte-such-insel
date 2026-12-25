@@ -201,11 +201,13 @@ export function buildPirateBayWorld(): BuiltWorld {
   beam.rotation.z = -Math.PI / 2;
   beam.position.x = 2.5;
   beamPivot.add(beam);
+  beamPivot.userData.preserveOnUpgrade = true;
   lighthouse.add(beamPivot);
 
   const lhX = 3.8;
   const lhZ = -2.7;
   lighthouse.position.set(lhX, getGroundY(lhX, lhZ) - 0.08, lhZ);
+  upgradePropWithScannedGltf('red_lighthouse', lighthouse, 5.85, 0.3, 0);
   b.addObstacle('lighthouse', lighthouse);
 
   // Dedicated weathered wooden perch post right beside the lighthouse for the Parrot!

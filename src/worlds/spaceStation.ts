@@ -17,6 +17,7 @@ import {
   glowMat,
   metalMat,
 } from './shared/materials';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 
 export function buildSpaceStationWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
@@ -129,6 +130,7 @@ export function buildSpaceStationWorld(): BuiltWorld {
   }
 
   dome.position.set(-1.6, getGroundY(-1.6, -2.0) - 0.1, -2.0);
+  upgradePropWithScannedGltf('moon_habitat', dome, 4.95, 0.25, 0);
   b.addObstacle('bio-dome', dome, 0.2);
 
   // Braided lunar power conduit cables running cleanly along ground from Solar Array to Bio-Dome
@@ -168,6 +170,7 @@ export function buildSpaceStationWorld(): BuiltWorld {
   dishPivot.add(tip);
   radarTower.add(dishPivot);
   radarTower.position.set(3.4, getGroundY(3.4, -3.1) - 0.06, -3.1);
+  upgradePropWithScannedGltf('radar_dish', radarTower, 3.45, -0.5, 0);
   b.addObstacle('radar-tower', radarTower);
 
   // Photovoltaic Solar Panel Arrays
@@ -435,6 +438,7 @@ export function buildSpaceStationWorld(): BuiltWorld {
   wingR.position.x = 0.84;
   sat.add(wingL, wingR);
   sat.position.set(9.4, 0, 0);
+  upgradePropWithScannedGltf('orbital_satellite', sat, 2.4, 0, 0, true);
   satPivot.add(sat);
   b.group.add(satPivot);
 

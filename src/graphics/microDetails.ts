@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { WorldObstacle } from '../types/game';
 import { pbrSurfaceMat } from '../worlds/shared/materials';
+import { upgradePropWithScannedGltf } from '../worlds/shared/propAssets';
 
 /**
  * Deterministic PRNG (Mulberry32) so instanced grass, pebbles, and shells
@@ -392,6 +393,7 @@ export function createCirclingSeagulls(
     const wingL = makeWing(-1);
     const wingR = makeWing(1);
     bird.add(wingL, wingR);
+    upgradePropWithScannedGltf('seagull', bird, 1.35, 0, 0, true);
     pivot.add(bird);
     group.add(pivot);
 
@@ -417,6 +419,7 @@ export function createCirclingSeagulls(
           Math.sin(ang) * b.radius,
         );
         b.pivot.rotation.y = -ang;
+        b.pivot.rotation.z = -0.18 + Math.sin(elapsed * 2.2 + b.phase) * 0.1;
         const flap = Math.sin(elapsed * 5.2 + b.phase * 3) * 0.38;
         b.wingL.rotation.z = flap;
         b.wingR.rotation.z = -flap;
