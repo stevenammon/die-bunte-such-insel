@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Die bunte Such-Insel – 3D Wimmelspiel</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-DpGIAc4d.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-Dm7yZhr1.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-B1iqOsdt.css">
+  </head>
+  <body>
+    <!-- Sichtbares Fehlerbanner (nur bei WebGL-/Laufzeitproblemen) -->
+    <div id="error-banner" role="alert"></div>
+
+    <!-- 3D-Canvas Container -->
+    <div id="game-canvas-container" aria-label="3D Such-Welt"></div>
+    <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+    <!-- Oberes HUD -->
+    <header id="hud-top">
+      <div class="status-row">
+        <div class="glass-pill">
+          <span id="world-emoji">🏝️</span>
+          <span id="world-title">Sonnige Spiel-Insel</span>
+          <span class="counter-badge" id="progress-badge">0 / 10</span>
+        </div>
+        <div
+          class="diff-toggle"
+          id="hud-diff-toggle"
+          role="group"
+          aria-label="Schwierigkeit"
+        >
+          <button type="button" class="diff-btn active" data-diff="normal">
+            😊 Normal
+          </button>
+          <button type="button" class="diff-btn" data-diff="knifflig">
+            🧐 Knifflig
+          </button>
+        </div>
+      </div>
+      <div class="cards-strip" id="cards-strip" aria-label="Gesuchte Objekte"></div>
+    </header>
+
+    <!-- Feedback-Toast -->
+    <div id="toast" role="status" aria-live="polite">Super gefunden! 🎉</div>
+
+    <!-- Untere Aktionsleiste -->
+    <nav id="hud-bottom" aria-label="Spielsteuerung">
+      <button type="button" class="toy-btn btn-hint" id="btn-hint">💡 Tipp</button>
+      <button type="button" class="toy-btn btn-level" id="btn-levels">🗺️ Welten</button>
+      <button type="button" class="toy-btn btn-reset" id="btn-reset">🔄 Neu</button>
+      <button
+        type="button"
+        class="toy-btn btn-sound"
+        id="btn-sound"
+        aria-label="Ton umschalten"
+      >
+        🔊
+      </button>
+    </nav>
+
+    <!-- Start-Overlay -->
+    <div class="overlay" id="start-overlay">
+      <div class="modal-card">
+        <div class="modal-emoji">🏝️🏰❄️</div>
+        <h1 class="modal-title">Die bunte Such-Insel</h1>
+        <p class="modal-subtitle">
+          Drehe die 6 bunten 3D-Welten mit dem Finger oder der Maus und finde alle
+          <strong>64 versteckten Schätze</strong>!
+        </p>
+        <div
+          class="diff-toggle modal-diff"
+          id="modal-diff-toggle"
+          role="group"
+          aria-label="Schwierigkeit wählen"
+        >
+          <button type="button" class="diff-btn active" data-diff="normal">
+            😊 Normal
+          </button>
+          <button type="button" class="diff-btn" data-diff="knifflig">
+            🧐 Knifflig
+          </button>
+        </div>
+        <div class="level-grid" id="start-level-grid"></div>
+        <button type="button" class="toy-btn start-cta" id="btn-start">
+          <span>Los geht's!</span>
+          <span>🎉</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Welten-Auswahl-Overlay -->
+    <div class="overlay hidden" id="levels-overlay">
+      <div class="modal-card">
+        <div class="modal-emoji">🗺️</div>
+        <h2 class="modal-title">Wähle deine Welt</h2>
+        <p class="modal-subtitle">
+          In welcher der 6 3D-Welten möchtest du jetzt suchen?
+        </p>
+        <div class="level-grid" id="modal-level-grid"></div>
+        <button type="button" class="toy-btn btn-reset" id="btn-close-levels">
+          Zurück zum Spiel
+        </button>
+      </div>
+    </div>
+
+    <!-- Gewinn-Overlay -->
+    <div class="overlay hidden" id="win-overlay">
+      <div class="modal-card">
+        <div class="modal-emoji">🏆🎉⭐</div>
+        <h2 class="modal-title">Hurra! Alles gefunden!</h2>
+        <p class="modal-subtitle" id="win-text">Du bist ein echter Such-Profi!</p>
+        <div class="win-actions">
+          <button type="button" class="toy-btn btn-green" id="btn-next-level">
+            Nächstes Level! 🚀
+          </button>
+          <button type="button" class="toy-btn btn-level" id="btn-win-levels">
+            Alle Welten
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
