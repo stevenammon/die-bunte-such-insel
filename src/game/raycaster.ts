@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type {
   ActiveTarget,
   BonusTarget,
+  ChainPuzzle,
   Difficulty,
+  DigMound,
   InteractiveHideout,
 } from '../types/game';
 
@@ -16,6 +18,7 @@ const SHARED_HIT_MAT = new THREE.MeshBasicMaterial({
 
 const SHARED_RING_GEO = new THREE.RingGeometry(0.42, 0.56, 32);
 const SHARED_BEACON_GEO = new THREE.CylinderGeometry(0.14, 0.34, 5.2, 16, 1, true);
+const WATER_TAP_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.08);
 
 export function createHitSphere(
   localBox: THREE.Box3,
@@ -80,20 +83,27 @@ export interface TargetPickerOptions {
   camera: THREE.Camera;
   getTargets: () => readonly ActiveTarget[];
   getHideouts?: () => readonly InteractiveHideout[];
+  getDigMounds?: () => readonly DigMound[];
+  getChainPuzzle?: () => ChainPuzzle | null;
   getBonusTarget?: () => BonusTarget | null;
   getWorldGroup: () => THREE.Object3D | null;
   isInputBlocked: () => boolean;
   onTargetPick: (target: ActiveTarget, clientX: number, clientY: number) => void;
   onHideoutPick?: (hideout: InteractiveHideout, clientX: number, clientY: number) => void;
+  onDigMoundPick?: (mound: DigMound, clientX: number, clientY: number) => void;
+  onChainTriggerPick?: (puzzle: ChainPuzzle, clientX: number, clientY: number) => void;
   onBonusPick?: (bonus: BonusTarget, clientX: number, clientY: number) => void;
   onPropPick?: (obstacleId: string, propRoot: THREE.Object3D, point: THREE.Vector3) => void;
+  onWaterTap?: (point: THREE.Vector3) => void;
+  onSkyTap?: (point: THREE.Vector3) => void;
   onEmptyDoubleTap?: () => void;
   onPointerMoveNdc?: (ndcX: number, ndcY: number) => void;
 }
 
 /**
  * Reliable getBoundingClientRect()-based pointer picker with drag-vs-tap filtering,
- * interactive hideout opening, secret bonus egg discovery, world-prop tapping,
+ * 3-tap dig mounds, cause-and-effect chain triggers, interactive hideout opening,
+ * secret bonus egg discovery, world-prop tapping, ocean/sky playful surprises,
  * night-flashlight tracking, and empty-space double-tap camera reset.
  */
 export class TargetPicker {
@@ -132,41 +142,73 @@ export class TargetPicker {
     const elapsed = performance.now() - start.time;
     if (dist > 14 || elapsed > 550) return;
 
-    // 1. Check closed interactive hideouts first (must open them before picking the concealed item!)
+    // 1. Check 3-tap Dig Mounds first
+    const mound = this.pickDigMoundAtClientCoords(e.clientX, e.clientY);
+    if (mound) {
+      this.opts.onDigMoundPick?.(mound, e.clientX, e.clientY);
+      return;
+    }
+
+    // 2. Check active cause-and-effect Chain Puzzle trigger landmark
+    const chain = this.pickChainTriggerAtClientCoords(e.clientX, e.clientY);
+    if (chain) {
+      this.opts.onChainTriggerPick?.(chain, e.clientX, e.clientY);
+      return;
+    }
+
+    // 3. Check closed interactive hideouts (must open them before picking the concealed item!)
     const hideout = this.pickHideoutAtClientCoords(e.clientX, e.clientY);
     if (hideout) {
       this.opts.onHideoutPick?.(hideout, e.clientX, e.clientY);
       return;
     }
 
-    // 2. Check the secret Golden Surprise Egg bonus target
+    // 4. Check the secret Golden Surprise Egg bonus target
     const bonus = this.pickBonusAtClientCoords(e.clientX, e.clientY);
     if (bonus) {
       this.opts.onBonusPick?.(bonus, e.clientX, e.clientY);
       return;
     }
 
-    // 3. Check visible unfound hidden objects
+    // 5. Check visible unfound hidden objects
     const picked = this.pickAtClientCoords(e.clientX, e.clientY);
     if (picked) {
       this.opts.onTargetPick(picked, e.clientX, e.clientY);
       return;
     }
 
-    // 4. Check decorative world props & decoys
+    // 6. Check decorative world props & decoys
     const propHit = this.pickWorldPropAtClientCoords(e.clientX, e.clientY);
     if (propHit) {
       this.opts.onPropPick?.(propHit.id, propHit.root, propHit.point);
       return;
     }
 
-    // 5. Double-tap on empty ocean/sky resets the camera smoothly to overview
+    // 7. Double-tap on empty ocean/sky resets the camera smoothly to overview;
+    //    single tap triggers a playful leaping dolphin (ocean) or pastel stardust (sky)!
     const now = performance.now();
     if (now - this.lastEmptyTapTime < 360) {
       this.lastEmptyTapTime = 0;
       this.opts.onEmptyDoubleTap?.();
-    } else {
-      this.lastEmptyTapTime = now;
+      return;
+    }
+    this.lastEmptyTapTime = now;
+
+    if (this.setRayFromClient(e.clientX, e.clientY)) {
+      const hitPt = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(WATER_TAP_PLANE, hitPt)) {
+        const r = Math.hypot(hitPt.x, hitPt.z);
+        if (r > 7.8 && r < 28) {
+          this.opts.onWaterTap?.(hitPt);
+          return;
+        }
+      }
+      if (this.raycaster.ray.direction.y > 0.02) {
+        const skyPt = this.raycaster.ray.origin
+          .clone()
+          .addScaledVector(this.raycaster.ray.direction, 16);
+        this.opts.onSkyTap?.(skyPt);
+      }
     }
   };
 
@@ -198,6 +240,36 @@ export class TargetPicker {
     this.ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.ndc, this.opts.camera);
     return true;
+  }
+
+  private pickDigMoundAtClientCoords(
+    clientX: number,
+    clientY: number,
+  ): DigMound | null {
+    const mounds = this.opts.getDigMounds?.().filter((m) => !m.cleared) ?? [];
+    if (mounds.length === 0 || !this.setRayFromClient(clientX, clientY)) return null;
+
+    this.raycaster.layers.set(1);
+    const spheres = mounds.map((m) => m.hitSphere);
+    const hits = this.raycaster.intersectObjects(spheres, false);
+    if (hits.length > 0) {
+      const match = mounds.find((m) => m.hitSphere === hits[0].object);
+      if (match) return match;
+    }
+    return null;
+  }
+
+  private pickChainTriggerAtClientCoords(
+    clientX: number,
+    clientY: number,
+  ): ChainPuzzle | null {
+    const puzzle = this.opts.getChainPuzzle?.();
+    if (!puzzle || puzzle.triggered || !this.setRayFromClient(clientX, clientY)) {
+      return null;
+    }
+    this.raycaster.layers.set(1);
+    const hits = this.raycaster.intersectObject(puzzle.triggerHitSphere, false);
+    return hits.length > 0 ? puzzle : null;
   }
 
   private pickHideoutAtClientCoords(
@@ -253,10 +325,16 @@ export class TargetPicker {
   pickAtClientCoords(clientX: number, clientY: number): ActiveTarget | null {
     if (!this.setRayFromClient(clientX, clientY)) return null;
 
-    // Only pick unfound targets that are NOT currently concealed inside a closed hideout
+    // Only pick unfound targets that are NOT concealed inside a hideout, dig mound, or chain puzzle
     const targets = this.opts
       .getTargets()
-      .filter((t) => !t.found && t.hiddenInHideoutId === null);
+      .filter(
+        (t) =>
+          !t.found &&
+          t.hiddenInHideoutId === null &&
+          t.hiddenInDigMoundId === null &&
+          !t.lockedByChainPuzzle,
+      );
     if (targets.length === 0) return null;
 
     const hitSpheres = targets.map((t) => t.hitSphere);
@@ -280,7 +358,6 @@ export class TargetPicker {
         cur = cur.parent;
       }
     }
-
     return null;
   }
 

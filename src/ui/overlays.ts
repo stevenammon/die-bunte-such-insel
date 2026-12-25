@@ -3,6 +3,7 @@ import { getDefaultGraphicsQuality } from '../graphics/performanceProfile';
 import type {
   AudioSettings,
   Difficulty,
+  GameMode,
   GraphicsQuality,
   WorldConfig,
 } from '../types/game';
@@ -11,6 +12,7 @@ export interface OverlayActions {
   onStartGame: () => void;
   onSelectLevel: (idx: number, closeOverlay: boolean) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
+  onSelectGameMode: (mode: GameMode) => void;
   onCloseLevels: () => void;
   onCloseAlbum: () => void;
   onAlbumItemTap: (itemId: string, itemName: string) => void;
@@ -74,6 +76,22 @@ export class OverlaysController {
         });
       });
 
+    document
+      .querySelectorAll<HTMLButtonElement>('.mode-toggle .mode-btn')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.mode as GameMode | undefined;
+          if (
+            mode === 'classic' ||
+            mode === 'quatsch' ||
+            mode === 'blitz' ||
+            mode === 'safari'
+          ) {
+            this.actions.onSelectGameMode(mode);
+          }
+        });
+      });
+
     // Level picker controls
     document
       .getElementById('btn-close-levels')
@@ -123,7 +141,7 @@ export class OverlaysController {
       ?.addEventListener('click', () => {
         const ok =
           typeof window === 'undefined' ||
-          window.confirm('Wirklich alle Sterne und das Schatz-Album zurücksetzen?');
+          window.confirm('Wirklich alle Sterne, Fotos und das Schatz-Album zurücksetzen?');
         if (ok) {
           this.actions.onResetAllProgress();
         }
@@ -166,31 +184,33 @@ export class OverlaysController {
 
   private renderAlbum(snapshot: GameSnapshot): void {
     if (!this.albumList) return;
-    const totalItems = this.levels.reduce((sum, l) => sum + l.items.length, 0);
-    const foundItems = snapshot.discoveredItemIds.size;
-    const foundBonuses = snapshot.discoveredBonusWorlds.size;
-
-    if (this.albumSummary) {
-      this.albumSummary.textContent = `Gesammelt: ${foundItems} / ${totalItems} Schätze · 🥚 ${foundBonuses} / ${this.levels.length} Gold-Eier (Tippe auf deine Schätze!)`;
-    }
-
-    const digest = `${foundItems}:${foundBonuses}:${Array.from(snapshot.discoveredItemIds).join(',')}:${Array.from(snapshot.discoveredBonusWorlds).join(',')}`;
+    const photoKeys = Object.keys(snapshot.safariPhotos);
+    const digest = `${snapshot.discoveredItemIds.size}:${snapshot.discoveredBonusWorlds.size}:${photoKeys.length}`;
     if (digest === this.lastAlbumDigest) return;
     this.lastAlbumDigest = digest;
 
+    const totalItems = this.levels.reduce((acc, l) => acc + l.items.length, 0);
+    if (this.albumSummary) {
+      const photoNote =
+        photoKeys.length > 0 ? ` · 📸 ${photoKeys.length} 3D-Fotos` : '';
+      this.albumSummary.textContent = `${snapshot.discoveredItemIds.size} von ${totalItems} Schätzen · ${snapshot.discoveredBonusWorlds.size} / ${this.levels.length} Gold-Eier${photoNote}`;
+    }
+
     this.albumList.innerHTML = '';
     for (const lvl of this.levels) {
-      const section = document.createElement('div');
+      const section = document.createElement('section');
       section.className = 'album-world';
 
-      const worldFound = lvl.items.filter((i) => snapshot.discoveredItemIds.has(i.id)).length;
+      const foundInWorld = lvl.items.filter((i) =>
+        snapshot.discoveredItemIds.has(i.id),
+      ).length;
       const hasBonus = snapshot.discoveredBonusWorlds.has(lvl.id);
 
       const head = document.createElement('div');
       head.className = 'album-world-head';
       head.innerHTML = `
-        <span>${lvl.emoji} ${lvl.name} (${worldFound}/${lvl.items.length})</span>
-        ${hasBonus ? '<span class="album-bonus-tag">🥚 Gold-Ei!</span>' : ''}
+        <span>${lvl.emoji} ${lvl.name} (${foundInWorld}/${lvl.items.length})</span>
+        <span class="album-bonus-tag">${hasBonus ? '🥚 Gold-Ei entdeckt!' : '🥚 Versteckt'}</span>
       `;
       section.appendChild(head);
 
@@ -199,13 +219,22 @@ export class OverlaysController {
 
       for (const item of lvl.items) {
         const unlocked = snapshot.discoveredItemIds.has(item.id);
+        const photoUrl = snapshot.safariPhotos[item.id];
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = unlocked ? 'album-item' : 'album-item locked';
+        btn.className = unlocked
+          ? photoUrl
+            ? 'album-item has-photo'
+            : 'album-item'
+          : 'album-item locked';
         btn.disabled = !unlocked;
-        btn.innerHTML = unlocked
-          ? `<span class="ai-emoji">${item.emoji}</span><span class="ai-name">${item.name}</span>`
-          : `<span class="ai-emoji">❓</span><span class="ai-name">Versteckt</span>`;
+        if (unlocked && photoUrl) {
+          btn.innerHTML = `<img class="album-photo" src="${photoUrl}" alt="${item.name}" /><span class="ai-name">${item.emoji} ${item.name}</span>`;
+        } else if (unlocked) {
+          btn.innerHTML = `<span class="ai-emoji">${item.emoji}</span><span class="ai-name">${item.name}</span>`;
+        } else {
+          btn.innerHTML = `<span class="ai-emoji">❓</span><span class="ai-name">Versteckt</span>`;
+        }
         if (unlocked) {
           btn.addEventListener('click', () => {
             this.actions.onAlbumItemTap(item.id, item.name);
@@ -225,6 +254,13 @@ export class OverlaysController {
     this.albumOverlay?.classList.toggle('hidden', !snapshot.albumOpen);
     this.settingsOverlay?.classList.toggle('hidden', !snapshot.settingsOpen);
     this.winOverlay?.classList.toggle('hidden', !snapshot.winOpen);
+
+    // Sync active GameMode toggle buttons across Start & Levels modals
+    document
+      .querySelectorAll<HTMLButtonElement>('.mode-toggle .mode-btn')
+      .forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mode === snapshot.gameMode);
+      });
 
     if (snapshot.albumOpen) {
       this.renderAlbum(snapshot);
@@ -252,7 +288,18 @@ export class OverlaysController {
     }
 
     if (this.winText) {
-      this.winText.textContent = `Du hast alle ${currentLevel.items.length} Schätze in „${currentLevel.name}“ gefunden!`;
+      if (snapshot.gameMode === 'quatsch') {
+        this.winText.textContent = `Hihi! Du hast alle ${currentLevel.items.length} verrückten Quatsch-Sachen in „${currentLevel.name}“ entlarvt! 🤪`;
+      } else if (snapshot.gameMode === 'blitz') {
+        const best = snapshot.blitzBestScores[currentLevel.id] ?? snapshot.blitzScore;
+        this.winText.textContent = snapshot.blitzEnded
+          ? `Zeit um – super gesucht! ${snapshot.foundIds.size}/${currentLevel.items.length} gefunden · ⭐ ${snapshot.blitzScore} Punkte (Rekord: ${best})`
+          : `Blitzschnell alle gefunden! ⭐ ${snapshot.blitzScore} Punkte (Rekord: ${best}) ⚡`;
+      } else if (snapshot.gameMode === 'safari') {
+        this.winText.textContent = `Tolle 3D-Schnappschüsse in „${currentLevel.name}“! Schau dir deine Fotos im Schatz-Album an! 📸`;
+      } else {
+        this.winText.textContent = `Du hast alle ${currentLevel.items.length} Schätze in „${currentLevel.name}“ gefunden!`;
+      }
     }
 
     const updateTiles = (grid: HTMLElement | null) => {
@@ -269,15 +316,19 @@ export class OverlaysController {
           const countEl = tile.querySelector('.lt-count');
           if (countEl) {
             const lvl = this.levels[idx];
-            const total = lvl?.items.length ?? 0;
+            const total =
+              snapshot.gameMode === 'quatsch' ? 5 : (lvl?.items.length ?? 0);
             const hasNormal = lvl ? snapshot.completedNormalIds.has(lvl.id) : false;
             const hasKnifflig = lvl ? snapshot.completedKniffligIds.has(lvl.id) : false;
             const hasProfi = lvl ? snapshot.completedProfiIds.has(lvl.id) : false;
+            const hasQuatsch = lvl ? snapshot.completedQuatschIds.has(lvl.id) : false;
             const hasBonus = lvl ? snapshot.discoveredBonusWorlds.has(lvl.id) : false;
-            const stars = `${hasNormal ? '⭐' : ''}${hasKnifflig ? '🌟' : ''}${hasProfi ? '👑' : ''}${hasBonus ? '🥚' : ''}`;
+            const stars = `${hasNormal ? '⭐' : ''}${hasKnifflig ? '🌟' : ''}${hasProfi ? '👑' : ''}${hasQuatsch ? '🤪' : ''}${hasBonus ? '🥚' : ''}`;
             countEl.textContent = stars
               ? `${stars} (${total})`
-              : `${total} Schätze`;
+              : snapshot.gameMode === 'quatsch'
+                ? '5 Quatsch-Dinge'
+                : `${total} Schätze`;
           }
         });
     };

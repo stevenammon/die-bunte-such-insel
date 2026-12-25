@@ -13,6 +13,8 @@ export type WorldId =
 
 export type Difficulty = 'normal' | 'knifflig' | 'profi';
 
+export type GameMode = 'classic' | 'quatsch' | 'blitz' | 'safari';
+
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 
 export type HideoutKind =
@@ -23,6 +25,8 @@ export type HideoutKind =
   | 'snow_bush'
   | 'haystack'
   | 'clam';
+
+export type DigMoundKind = 'sand' | 'snow' | 'leaves' | 'bubble' | 'energy';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -66,6 +70,10 @@ export interface HiddenObjectSpec {
   floatAmp?: number;
   /** Optional custom hit sphere radius (before difficulty scaling) */
   hitRadius?: number;
+  /** True when spawned as an out-of-place silly item in Quatsch-Modus */
+  isQuatsch?: boolean;
+  /** Hilarious German quip when discovered in Quatsch-Modus */
+  quatschQuip?: string;
 }
 
 export interface WorldConfig {
@@ -124,6 +132,51 @@ export interface InteractiveHideout {
   wigglePhase: number;
 }
 
+export interface DigMound {
+  id: string;
+  kind: DigMoundKind;
+  label: string;
+  actionVerb: string;
+  targetId: string;
+  root: THREE.Group;
+  moundMesh: THREE.Object3D;
+  hitSphere: THREE.Mesh;
+  tapsRemaining: number;
+  maxTaps: number;
+  cleared: boolean;
+  shakeTimer: number;
+  basePos: THREE.Vector3;
+}
+
+export interface ChainPuzzle {
+  id: string;
+  worldId: WorldId;
+  triggerObstacleId: string;
+  triggerLabel: string;
+  actionToast: string;
+  hintText: string;
+  targetId: string;
+  triggerPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  triggerRing: THREE.Mesh;
+  triggerHitSphere: THREE.Mesh;
+  projectile: THREE.Mesh | null;
+  projectileColor: number;
+  triggered: boolean;
+  animProgress: number;
+  completed: boolean;
+}
+
+export interface RunawayState {
+  waypoints: THREE.Vector3[];
+  currentIdx: number;
+  waitTimer: number;
+  hopping: boolean;
+  hopProgress: number;
+  hopStart: THREE.Vector3;
+  hopEnd: THREE.Vector3;
+}
+
 export interface ActiveTarget {
   spec: HiddenObjectSpec;
   root: THREE.Group;
@@ -133,10 +186,16 @@ export interface ActiveTarget {
   hintBeacon: THREE.Mesh;
   found: boolean;
   foundAnim: number;
-  /** Pop-out reveal animation (0..1) when freed from an interactive hideout */
+  /** Pop-out reveal animation (0..1) when freed from an interactive hideout / mound / chain */
   revealAnim: number;
   /** Non-null while concealed inside a closed InteractiveHideout */
   hiddenInHideoutId: string | null;
+  /** Non-null while buried under a 3-tap DigMound */
+  hiddenInDigMoundId: string | null;
+  /** True while waiting for the world's cause-and-effect ChainPuzzle trigger */
+  lockedByChainPuzzle: boolean;
+  /** Optional playful runaway hopping state (catches move between safe spots!) */
+  runaway: RunawayState | null;
   baseY: number;
   baseRotY: number;
   placedPos: THREE.Vector3;

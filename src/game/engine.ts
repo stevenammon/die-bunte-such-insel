@@ -36,11 +36,15 @@ import type {
   ActiveTarget,
   BonusTarget,
   BuiltWorld,
+  ChainPuzzle,
   Difficulty,
+  DigMound,
+  GameMode,
   GraphicsQuality,
   InteractiveHideout,
   TimeOfDay,
   WorldConfig,
+  WorldId,
 } from '../types/game';
 import type { RadarTemperature } from '../ui/hud';
 import { buildWorld } from '../worlds';
@@ -56,6 +60,12 @@ import {
 } from '../objects';
 import { measureLocalBox, resolveSafePlacement } from './antiClipping';
 import { CameraRig } from './cameraRig';
+import { CHAIN_PUZZLE_SPECS, RUNAWAY_IDS_BY_WORLD } from './gameModes';
+import {
+  createChainPuzzle,
+  createDigMound,
+  createLeapingDolphinMesh,
+} from './puzzles';
 import {
   createHintBeacon,
   createHintRing,
@@ -70,6 +80,11 @@ export interface EngineCallbacks {
   onTargetFound: (target: ActiveTarget, clientX: number, clientY: number) => void;
   onBonusFound?: (worldId: WorldConfig['id'], clientX: number, clientY: number) => void;
   onHideoutOpened?: (hideout: InteractiveHideout) => void;
+  onDigMoundTapped?: (mound: DigMound) => void;
+  onChainPuzzleTriggered?: (puzzle: ChainPuzzle) => void;
+  onRunawayHop?: () => void;
+  onWaterSurprise?: () => void;
+  onSkySurprise?: () => void;
   onPropTapped?: (obstacleId: string) => void;
   onCameraReset?: () => void;
   onRadarUpdate?: (temp: RadarTemperature | null, text: string) => void;
@@ -89,6 +104,15 @@ interface SparkParticle {
   maxLife: number;
   isSmoke: boolean;
 }
+
+interface LeapingDolphin {
+  mesh: THREE.Group;
+  origin: THREE.Vector3;
+  dir: THREE.Vector3;
+  progress: number;
+}
+
+const WATER_SURPRISE_WORLDS = new Set<WorldId>(['island', 'pirate', 'castle', 'reef']);
 
 const ANIMATED_ANIMAL_IDS = new Set([
   'duck',
@@ -189,9 +213,12 @@ export class GameEngine {
   private currentTimeOfDay: TimeOfDay = 'day';
   private targetGroup = new THREE.Group();
   private hideoutGroup = new THREE.Group();
+  private puzzleGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
   private activeTargets: ActiveTarget[] = [];
   private activeHideouts: InteractiveHideout[] = [];
+  private activeDigMounds: DigMound[] = [];
+  private activeChainPuzzle: ChainPuzzle | null = null;
   private bonusTarget: BonusTarget | null = null;
   private rainbowGroup: THREE.Group | null = null;
   private rainbowTimer = 0;
@@ -201,6 +228,12 @@ export class GameEngine {
 
   private wobbles: PropWobble[] = [];
   private sparks: SparkParticle[] = [];
+  private dolphins: LeapingDolphin[] = [];
+  private pendingSnapshot: {
+    clientX: number;
+    clientY: number;
+    resolve: (dataUrl: string) => void;
+  } | null = null;
 
   private rafId: number | null = null;
   private readonly clock = new THREE.Clock();
@@ -334,6 +367,7 @@ export class GameEngine {
 
     this.scene.add(this.targetGroup);
     this.scene.add(this.hideoutGroup);
+    this.scene.add(this.puzzleGroup);
     this.scene.add(this.fxGroup);
 
     this.cameraRig = new CameraRig(
@@ -350,9 +384,17 @@ export class GameEngine {
       camera: this.cameraRig.camera,
       getTargets: () => this.activeTargets,
       getHideouts: () => this.activeHideouts,
+      getDigMounds: () => this.activeDigMounds,
+      getChainPuzzle: () => this.activeChainPuzzle,
       getBonusTarget: () => this.bonusTarget,
       getWorldGroup: () => this.currentWorld?.group ?? null,
       isInputBlocked: callbacks.isInputBlocked,
+      onDigMoundPick: (mound) => {
+        this.tapDigMound(mound);
+      },
+      onChainTriggerPick: (puzzle) => {
+        this.triggerChainPuzzle(puzzle);
+      },
       onHideoutPick: (hideout) => {
         this.openHideout(hideout);
       },
@@ -374,12 +416,21 @@ export class GameEngine {
       },
       onPropPick: (obstacleId, propRoot, point) => {
         this.triggerPropWobble(propRoot);
-        if (obstacleId.includes('cannon')) {
+        if (obstacleId.includes('cannon') || obstacleId.includes('volcano')) {
+          this.spawnDiscoverySparks(point, 0xff944d, 10, false);
           this.spawnDiscoverySparks(point, 0xe2e8f0, 8, true);
+        } else if (obstacleId.includes('crystal') || obstacleId.includes('radar')) {
+          this.spawnDiscoverySparks(point, 0x38bdf8, 10, false);
         } else {
           this.spawnDiscoverySparks(point, 0xfff3b0, 6, false);
         }
         callbacks.onPropTapped?.(obstacleId);
+      },
+      onWaterTap: (point) => {
+        this.spawnWaterSurprise(point);
+      },
+      onSkyTap: (point) => {
+        this.spawnSkySurprise(point);
       },
       onEmptyDoubleTap: () => {
         this.cameraRig.resetToDefault();
@@ -700,6 +751,7 @@ export class GameEngine {
     difficulty: Difficulty,
     roundSeed = 0,
     timeOfDay: TimeOfDay = this.currentTimeOfDay,
+    gameMode: GameMode = 'classic',
   ): void {
     this.loadSeq += 1;
     const seq = this.loadSeq;
@@ -737,8 +789,20 @@ export class GameEngine {
     this.hideoutGroup.name = 'interactive-hideouts';
     this.scene.add(this.hideoutGroup);
 
+    this.scene.remove(this.puzzleGroup);
+    this.puzzleGroup = new THREE.Group();
+    this.puzzleGroup.name = 'interactive-puzzles';
+    this.scene.add(this.puzzleGroup);
+
+    for (const d of this.dolphins) {
+      this.fxGroup.remove(d.mesh);
+    }
+    this.dolphins = [];
+
     this.activeTargets = [];
     this.activeHideouts = [];
+    this.activeDigMounds = [];
+    this.activeChainPuzzle = null;
 
     const world = buildWorld(config.id);
     this.currentWorld = world;
@@ -758,6 +822,7 @@ export class GameEngine {
       difficulty === 'profi' ? 0.64 : difficulty === 'knifflig' ? 0.72 : 0.86;
 
     const placedBoxes: THREE.Box3[] = [];
+    const localBoxes = new Map<string, THREE.Box3>();
     for (const spec of config.items) {
       const visual = createObjectMesh(spec.id);
       const scaleMult = (spec.scale ?? 1) * diffScale;
@@ -769,6 +834,7 @@ export class GameEngine {
       batchObjectMeshes(visual);
 
       const localBox = measureLocalBox(visual);
+      localBoxes.set(spec.id, localBox);
       const placement = resolveSafePlacement(
         spec,
         localBox,
@@ -816,6 +882,9 @@ export class GameEngine {
         foundAnim: 0,
         revealAnim: 1,
         hiddenInHideoutId: null,
+        hiddenInDigMoundId: null,
+        lockedByChainPuzzle: false,
+        runaway: null,
         baseY: placement.position.y,
         baseRotY,
         placedPos: placement.position.clone(),
@@ -835,10 +904,34 @@ export class GameEngine {
       });
     }
 
-    // Conceal 2 (Normal) / 3 (Knifflig) / 4 (Profi) grounded targets inside interactive hideouts!
-    this.assignInteractiveHideouts(config.id, world, difficulty, roundSeed);
+    // 1. Interactive 1-tap Hideouts (fewer in Quatsch so silly items shine!)
+    this.assignInteractiveHideouts(
+      config.id,
+      world,
+      difficulty,
+      roundSeed,
+      gameMode === 'quatsch' ? 1 : undefined,
+    );
 
-    // Spawn 1 secret Golden Surprise Egg per world (triggers a 3D Rainbow when found!)
+    // 2. Interactive 3-tap Dig Mound / Giant Sea Bubble (1 per world!)
+    this.assignDigMound(config.id, world, roundSeed);
+
+    // 3. Signature Cause-and-Effect Chain Puzzle (e.g. Cannon -> Crate, Volcano -> Gem!)
+    if (gameMode === 'classic' || gameMode === 'safari') {
+      this.assignChainPuzzle(config.id, world, roundSeed);
+    }
+
+    // 4. Playful Runaway Animals hopping smoothly between verified safe spots!
+    this.assignRunawayTargets(
+      config,
+      world,
+      difficulty,
+      placedBoxes,
+      localBoxes,
+      roundSeed,
+    );
+
+    // 5. Secret Golden Surprise Egg (triggers a 3D Rainbow when found!)
     this.spawnSecretBonusEgg(config, world, difficulty, placedBoxes, roundSeed);
 
     this.cameraRig.setView(config.cameraPos, config.cameraTarget);
@@ -940,8 +1033,9 @@ export class GameEngine {
     world: BuiltWorld,
     difficulty: Difficulty,
     roundSeed: number,
+    overrideCount?: number,
   ): void {
-    const desiredCount = getHideoutCountForDifficulty(difficulty);
+    const desiredCount = overrideCount ?? getHideoutCountForDifficulty(difficulty);
     const eligible = this.activeTargets.filter((t) => {
       if (t.spec.anchorId || t.spec.preserveY) return false;
       const gy = world.getGroundY(t.placedPos.x, t.placedPos.z);
@@ -981,6 +1075,278 @@ export class GameEngine {
     });
   }
 
+  private assignDigMound(
+    worldId: WorldId,
+    world: BuiltWorld,
+    roundSeed: number,
+  ): void {
+    const eligible = this.activeTargets.filter((t) => {
+      if (
+        t.hiddenInHideoutId !== null ||
+        t.spec.anchorId ||
+        t.spec.preserveY
+      ) {
+        return false;
+      }
+      const gy = world.getGroundY(t.placedPos.x, t.placedPos.z);
+      return Math.abs(t.placedPos.y - gy) < 0.25;
+    });
+    if (eligible.length === 0) return;
+
+    eligible.sort((a, b) => {
+      const ha = hashString(`dig:${worldId}:${a.spec.id}:r${roundSeed}`);
+      const hb = hashString(`dig:${worldId}:${b.spec.id}:r${roundSeed}`);
+      return ha - hb;
+    });
+
+    const chosen = eligible[0];
+    const targetSize = new THREE.Vector3();
+    chosen.worldBox.getSize(targetSize);
+    const gy = world.getGroundY(chosen.placedPos.x, chosen.placedPos.z);
+    const moundPos = new THREE.Vector3(chosen.placedPos.x, gy + 0.006, chosen.placedPos.z);
+
+    const mound = createDigMound(worldId, chosen.spec.id, moundPos, targetSize);
+    this.puzzleGroup.add(mound.root);
+    this.activeDigMounds.push(mound);
+
+    chosen.hiddenInDigMoundId = mound.id;
+    chosen.visual.visible = false;
+    chosen.hitSphere.visible = false;
+    chosen.revealAnim = 0;
+  }
+
+  private assignChainPuzzle(
+    worldId: WorldId,
+    world: BuiltWorld,
+    roundSeed: number,
+  ): void {
+    const spec = CHAIN_PUZZLE_SPECS[worldId];
+    const triggerObs = world.obstacles.find((o) => o.id === spec.triggerObstacleId);
+    if (!triggerObs) return;
+
+    const eligible = this.activeTargets.filter(
+      (t) =>
+        t.hiddenInHideoutId === null &&
+        t.hiddenInDigMoundId === null &&
+        !t.spec.anchorId &&
+        !t.spec.preserveY,
+    );
+    if (eligible.length === 0) return;
+
+    eligible.sort((a, b) => {
+      const ha = hashString(`chain:${worldId}:${a.spec.id}:r${roundSeed}`);
+      const hb = hashString(`chain:${worldId}:${b.spec.id}:r${roundSeed}`);
+      return ha - hb;
+    });
+
+    const chosen = eligible[0];
+    const puzzle = createChainPuzzle(
+      worldId,
+      triggerObs.box,
+      chosen.spec.id,
+      chosen.placedPos,
+    );
+    this.puzzleGroup.add(puzzle.triggerRing);
+    this.puzzleGroup.add(puzzle.triggerHitSphere);
+    this.activeChainPuzzle = puzzle;
+
+    chosen.lockedByChainPuzzle = true;
+    chosen.visual.visible = false;
+    chosen.hitSphere.visible = false;
+    chosen.revealAnim = 0;
+  }
+
+  private assignRunawayTargets(
+    config: WorldConfig,
+    world: BuiltWorld,
+    difficulty: Difficulty,
+    placedBoxes: THREE.Box3[],
+    localBoxes: Map<string, THREE.Box3>,
+    roundSeed: number,
+  ): void {
+    const preferredIds = new Set(RUNAWAY_IDS_BY_WORLD[config.id] ?? []);
+    const candidates = this.activeTargets.filter(
+      (t) =>
+        t.hiddenInHideoutId === null &&
+        t.hiddenInDigMoundId === null &&
+        !t.lockedByChainPuzzle &&
+        !t.spec.anchorId &&
+        (preferredIds.has(t.spec.id) || ANIMATED_ANIMAL_IDS.has(t.spec.id)),
+    );
+    // Prioritize world-curated runaway animals (up to 2 per world!)
+    candidates.sort((a, b) => {
+      const pa = preferredIds.has(a.spec.id) ? 0 : 1;
+      const pb = preferredIds.has(b.spec.id) ? 0 : 1;
+      return pa - pb;
+    });
+
+    const chosen = candidates.slice(0, Math.min(2, candidates.length));
+    for (let cIdx = 0; cIdx < chosen.length; cIdx++) {
+      const target = chosen[cIdx];
+      const localBox = localBoxes.get(target.spec.id);
+      if (!localBox) continue;
+
+      const waypoints: THREE.Vector3[] = [target.placedPos.clone()];
+      const extraOffsets: [number, number][] = [
+        [2.4, -1.9],
+        [-2.3, 2.1],
+      ];
+      for (let wIdx = 0; wIdx < extraOffsets.length; wIdx++) {
+        const [ox, oz] = extraOffsets[wIdx];
+        const altSpec = {
+          ...target.spec,
+          pos: [
+            THREE.MathUtils.clamp(target.placedPos.x + ox, -5.2, 5.2),
+            target.placedPos.y,
+            THREE.MathUtils.clamp(target.placedPos.z + oz, -5.2, 5.2),
+          ] as [number, number, number],
+          kniffligPos: undefined,
+        };
+        const res = resolveSafePlacement(
+          altSpec,
+          localBox,
+          world,
+          difficulty,
+          placedBoxes,
+          config.cameraPos,
+          roundSeed + 31 + cIdx * 7 + wIdx * 13,
+        );
+        if (res.position.distanceTo(waypoints[waypoints.length - 1]) > 1.1) {
+          waypoints.push(res.position.clone());
+          placedBoxes.push(res.worldBox);
+        }
+      }
+
+      if (waypoints.length >= 2) {
+        target.runaway = {
+          waypoints,
+          currentIdx: 0,
+          waitTimer: 4.5 + cIdx * 2.8,
+          hopping: false,
+          hopProgress: 0,
+          hopStart: waypoints[0].clone(),
+          hopEnd: waypoints[1].clone(),
+        };
+      }
+    }
+  }
+
+  private tapDigMound(mound: DigMound): void {
+    if (mound.cleared) return;
+    mound.tapsRemaining = Math.max(0, mound.tapsRemaining - 1);
+    mound.shakeTimer = 0.36;
+
+    const sparkColor =
+      mound.kind === 'snow'
+        ? 0xe0f2fe
+        : mound.kind === 'bubble'
+          ? 0x7dd3fc
+          : mound.kind === 'energy'
+            ? 0xc4b5fd
+            : mound.kind === 'leaves'
+              ? 0xf59e0b
+              : 0xfde68a;
+    this.spawnDiscoverySparks(
+      mound.basePos,
+      sparkColor,
+      mound.tapsRemaining === 0 ? 18 : 9,
+      false,
+    );
+
+    if (mound.tapsRemaining > 0) {
+      const remainRatio = 0.55 + (mound.tapsRemaining / mound.maxTaps) * 0.45;
+      mound.moundMesh.scale.set(remainRatio, remainRatio * 0.9, remainRatio);
+    } else {
+      mound.cleared = true;
+      mound.moundMesh.visible = false;
+      mound.hitSphere.visible = false;
+      const target = this.activeTargets.find((t) => t.spec.id === mound.targetId);
+      if (target) {
+        target.hiddenInDigMoundId = null;
+        target.visual.visible = true;
+        target.hitSphere.visible = true;
+        target.revealAnim = 0.001;
+      }
+    }
+
+    this.requestShadowUpdate();
+    this.callbacks.onDigMoundTapped?.(mound);
+  }
+
+  private triggerChainPuzzle(puzzle: ChainPuzzle): void {
+    if (puzzle.triggered) return;
+    puzzle.triggered = true;
+    puzzle.animProgress = 0.001;
+    puzzle.triggerRing.visible = false;
+    puzzle.triggerHitSphere.visible = false;
+
+    // Wobble the landmark if still an individual obstacle group
+    const obsObj = this.currentWorld?.group.getObjectByName(
+      `obs-${puzzle.triggerObstacleId}`,
+    );
+    if (obsObj) {
+      this.triggerPropWobble(obsObj);
+    }
+
+    this.spawnDiscoverySparks(puzzle.triggerPos, puzzle.projectileColor, 16, false);
+    if (puzzle.worldId === 'pirate' || puzzle.worldId === 'dino') {
+      this.spawnDiscoverySparks(puzzle.triggerPos, 0xe2e8f0, 10, true);
+    }
+
+    // Launch glowing arcing orb/cannonball/magic bolt from the landmark to the locked target!
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 14, 10),
+      new THREE.MeshBasicMaterial({ color: puzzle.projectileColor }),
+    );
+    orb.position.copy(puzzle.triggerPos);
+    this.fxGroup.add(orb);
+    puzzle.projectile = orb;
+
+    this.callbacks.onChainPuzzleTriggered?.(puzzle);
+  }
+
+  private spawnWaterSurprise(point: THREE.Vector3): void {
+    const worldId = this.currentConfig?.id;
+    if (worldId && WATER_SURPRISE_WORLDS.has(worldId)) {
+      this.spawnDiscoverySparks(point, 0xe0f2fe, 12, false);
+      const mesh = createLeapingDolphinMesh();
+      const tangent = new THREE.Vector3(-point.z, 0, point.x).normalize();
+      mesh.position.copy(point);
+      mesh.position.y = -0.3;
+      this.fxGroup.add(mesh);
+      this.dolphins.push({
+        mesh,
+        origin: point.clone(),
+        dir: tangent,
+        progress: 0,
+      });
+    } else {
+      this.spawnDiscoverySparks(point, 0x93c5fd, 12, false);
+    }
+    this.callbacks.onWaterSurprise?.();
+  }
+
+  private spawnSkySurprise(point: THREE.Vector3): void {
+    const palette = [0xf472b6, 0xfacc15, 0x38bdf8, 0x4ade80, 0xa78bfa];
+    const col = palette[Math.floor(Math.random() * palette.length)];
+    this.spawnDiscoverySparks(point, col, 14, false);
+    this.callbacks.onSkySurprise?.();
+  }
+
+  /**
+   * Captures a compact 144x144 JPEG Polaroid snapshot cropped around (clientX, clientY)
+   * on the very next WebGL render frame — zero `preserveDrawingBuffer` performance penalty!
+   */
+  captureSafariSnapshot(clientX: number, clientY: number): Promise<string> {
+    return new Promise((resolve) => {
+      this.pendingSnapshot = { clientX, clientY, resolve };
+    });
+  }
+
+  getActiveChainPuzzle(): ChainPuzzle | null {
+    return this.activeChainPuzzle;
+  }
+
   private openHideout(hideout: InteractiveHideout): void {
     if (hideout.opened) return;
     hideout.opened = true;
@@ -1013,7 +1379,7 @@ export class GameEngine {
   markTargetFound(itemId: string): void {
     const target = this.activeTargets.find((t) => t.spec.id === itemId);
     if (!target) return;
-    this.spawnDiscoverySparks(target.root.position, 0xfacc15, 14, false);
+    this.spawnDiscoverySparks(target.root.position, 0xfacc15, 16, false);
     target.found = true;
     target.foundAnim = 0.001;
     target.hintRing.visible = false;
@@ -1036,6 +1402,7 @@ export class GameEngine {
 
   /**
    * Shows a hint for `itemId`:
+   * - If the target is locked behind the world's Chain Puzzle, flies directly to the trigger landmark!
    * - `mode === 'radar'`: live Hot/Cold proximity radar (Profi stage 1!)
    * - `mode === 'beacon'`: raises a shimmering golden sky-beam without auto-moving camera
    * - `mode === 'fly'`: flies camera right to the object + pulsing ring
@@ -1052,14 +1419,22 @@ export class GameEngine {
 
     for (const t of this.activeTargets) {
       const isMatch = t.spec.id === itemId && !t.found;
-      t.hintRing.visible = isMatch && mode !== 'radar';
-      t.hintBeacon.visible = isMatch && mode === 'beacon';
+      t.hintRing.visible = isMatch && mode !== 'radar' && !t.lockedByChainPuzzle;
+      t.hintBeacon.visible = isMatch && mode === 'beacon' && !t.lockedByChainPuzzle;
     }
     if (mode !== 'radar') {
       this.callbacks.onRadarUpdate?.(null, '');
     }
     if (mode === 'fly') {
-      this.cameraRig.flyToTarget(target.root.position);
+      if (
+        target.lockedByChainPuzzle &&
+        this.activeChainPuzzle &&
+        !this.activeChainPuzzle.triggered
+      ) {
+        this.cameraRig.flyToTarget(this.activeChainPuzzle.triggerPos);
+      } else {
+        this.cameraRig.flyToTarget(target.root.position);
+      }
     }
     return target;
   }
@@ -1170,14 +1545,149 @@ export class GameEngine {
     for (const h of this.activeHideouts) {
       if (h.opened && h.openAnim < 1) return true;
     }
+    for (const m of this.activeDigMounds) {
+      if (m.shakeTimer > 0) return true;
+    }
     for (const t of this.activeTargets) {
       if (t.found && t.foundAnim > 0 && t.foundAnim < 1) return true;
-      if (t.hiddenInHideoutId === null && t.revealAnim > 0 && t.revealAnim < 1) {
+      if (t.runaway?.hopping) return true;
+      if (
+        t.hiddenInHideoutId === null &&
+        t.hiddenInDigMoundId === null &&
+        !t.lockedByChainPuzzle &&
+        t.revealAnim > 0 &&
+        t.revealAnim < 1
+      ) {
         return true;
       }
     }
     if (this.bonusTarget?.found && this.bonusTarget.foundAnim < 1) return true;
     return false;
+  }
+
+  private fulfillPendingSnapshot(): void {
+    if (!this.pendingSnapshot) return;
+    const req = this.pendingSnapshot;
+    this.pendingSnapshot = null;
+    try {
+      const src = this.renderer.domElement;
+      const rect = src.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || src.width <= 0 || src.height <= 0) {
+        req.resolve('');
+        return;
+      }
+      const nx = THREE.MathUtils.clamp((req.clientX - rect.left) / rect.width, 0.1, 0.9);
+      const ny = THREE.MathUtils.clamp((req.clientY - rect.top) / rect.height, 0.1, 0.9);
+      const cropSize = Math.min(src.width, src.height) * 0.42;
+      const sx = THREE.MathUtils.clamp(nx * src.width - cropSize * 0.5, 0, src.width - cropSize);
+      const sy = THREE.MathUtils.clamp(ny * src.height - cropSize * 0.5, 0, src.height - cropSize);
+
+      const out = document.createElement('canvas');
+      out.width = 144;
+      out.height = 144;
+      const ctx = out.getContext('2d');
+      if (!ctx) {
+        req.resolve('');
+        return;
+      }
+      ctx.drawImage(src, sx, sy, cropSize, cropSize, 0, 0, 144, 144);
+      req.resolve(out.toDataURL('image/jpeg', 0.72));
+    } catch {
+      req.resolve('');
+    }
+  }
+
+  private updatePuzzlesAndDolphins(elapsed: number, dt: number): void {
+    // 1. Dig Mound shake & gentle breathing cue
+    for (const m of this.activeDigMounds) {
+      if (m.cleared) continue;
+      if (m.shakeTimer > 0) {
+        m.shakeTimer = Math.max(0, m.shakeTimer - dt);
+        const s = Math.sin(m.shakeTimer * 44) * (m.shakeTimer / 0.36) * 0.16;
+        m.moundMesh.rotation.z = s;
+      } else {
+        m.moundMesh.rotation.z = 0;
+        if (m.kind === 'bubble' || m.kind === 'energy') {
+          const pulse = 1 + Math.sin(elapsed * 3.2) * 0.04;
+          m.moundMesh.scale.setScalar(
+            (0.55 + (m.tapsRemaining / m.maxTaps) * 0.45) * pulse,
+          );
+        }
+      }
+    }
+
+    // 2. Cause-and-Effect Chain Puzzle pulsing trigger ring & arcing projectile!
+    const puzzle = this.activeChainPuzzle;
+    if (puzzle) {
+      if (!puzzle.triggered) {
+        const pulse = 1 + Math.sin(elapsed * 4.2) * 0.1;
+        puzzle.triggerRing.scale.set(pulse, pulse, 1);
+        puzzle.triggerRing.rotation.z = elapsed * 0.85;
+      } else if (!puzzle.completed) {
+        puzzle.animProgress = Math.min(1, puzzle.animProgress + dt * 1.45);
+        if (puzzle.projectile) {
+          const t = puzzle.animProgress;
+          const pos = new THREE.Vector3().lerpVectors(
+            puzzle.triggerPos,
+            puzzle.targetPos,
+            t,
+          );
+          pos.y += Math.sin(t * Math.PI) * 3.2;
+          puzzle.projectile.position.copy(pos);
+          puzzle.projectile.scale.setScalar(0.85 + Math.sin(t * Math.PI) * 0.55);
+        }
+        if (puzzle.animProgress >= 1) {
+          puzzle.completed = true;
+          if (puzzle.projectile) {
+            this.fxGroup.remove(puzzle.projectile);
+            (puzzle.projectile.material as THREE.Material).dispose();
+            puzzle.projectile.geometry.dispose();
+            puzzle.projectile = null;
+          }
+          this.spawnDiscoverySparks(
+            puzzle.targetPos,
+            puzzle.projectileColor,
+            22,
+            false,
+          );
+          const target = this.activeTargets.find(
+            (item) => item.spec.id === puzzle.targetId,
+          );
+          if (target) {
+            target.lockedByChainPuzzle = false;
+            target.visual.visible = true;
+            target.hitSphere.visible = true;
+            target.revealAnim = 0.001;
+          }
+          this.requestShadowUpdate();
+        }
+      }
+    }
+
+    // 3. Leaping 3D dolphins from ocean taps!
+    const aliveDolphins: LeapingDolphin[] = [];
+    for (const d of this.dolphins) {
+      d.progress += dt * 1.05;
+      if (d.progress >= 1) {
+        this.spawnDiscoverySparks(d.mesh.position, 0xe0f2fe, 8, false);
+        this.fxGroup.remove(d.mesh);
+        continue;
+      }
+      const t = d.progress;
+      const forward = (t - 0.5) * 3.4;
+      const arcY = -0.35 + Math.sin(t * Math.PI) * 1.95;
+      d.mesh.position.set(
+        d.origin.x + d.dir.x * forward,
+        arcY,
+        d.origin.z + d.dir.z * forward,
+      );
+      // Pitch dolphin nose along its parabolic trajectory!
+      const yaw = Math.atan2(d.dir.x, d.dir.z);
+      const pitch = -Math.cos(t * Math.PI) * 0.85;
+      d.mesh.rotation.set(pitch, yaw, 0, 'YXZ');
+      aliveDolphins.push(d);
+    }
+    this.dolphins = aliveDolphins;
   }
 
   private startLoop(): void {
@@ -1207,6 +1717,7 @@ export class GameEngine {
 
       const wasShadowAnimating = this.hasActiveShadowAnimation();
       this.updateHideouts(elapsed, dt);
+      this.updatePuzzlesAndDolphins(elapsed, dt);
       this.updateTargets(elapsed, dt);
       this.updateBonusAndRainbow(elapsed, dt);
       this.updateWobbles(dt);
@@ -1215,7 +1726,7 @@ export class GameEngine {
       this.updateNightFlashlight(dt);
       this.updateRadar();
 
-      // Re-bake shadows ONLY while an item/hideout/prop is actively animating (~10 Hz)
+      // Re-bake shadows ONLY while an item/hideout/prop/runaway is actively animating (~10 Hz)
       // plus 1 final clean bake the frame an animation finishes — ZERO shadow passes while orbiting!
       const isShadowAnimating = this.hasActiveShadowAnimation();
       if (this.shadowBakeCooldown > 0) {
@@ -1232,6 +1743,10 @@ export class GameEngine {
         this.composer.render();
       } else {
         this.renderer.render(this.scene, this.cameraRig.camera);
+      }
+
+      if (this.pendingSnapshot) {
+        this.fulfillPendingSnapshot();
       }
 
       if (rawDt > 0 && rawDt < 0.25) {
@@ -1458,12 +1973,14 @@ export class GameEngine {
 
       if (t.found) {
         if (t.foundAnim < 1) {
-          t.foundAnim = Math.min(1, t.foundAnim + dt * 2.2);
+          t.foundAnim = Math.min(1, t.foundAnim + dt * 1.9);
           const p = t.foundAnim;
-          const jump = Math.sin(p * Math.PI) * 1.45;
+          const jump = Math.sin(p * Math.PI) * 1.65;
           t.root.position.y = t.baseY + jump;
-          t.visual.rotation.y += dt * 7.5;
-          const s = p < 0.45 ? 1 + p * 0.7 : Math.max(0.001, (1 - p) * 2.1);
+          t.visual.rotation.y += dt * 9.5;
+          // Playful celebratory victory flip!
+          t.visual.rotation.x = Math.sin(p * Math.PI * 2) * 0.48;
+          const s = p < 0.45 ? 1 + p * 0.75 : Math.max(0.001, (1 - p) * 2.1);
           t.root.scale.setScalar(s);
         } else {
           t.root.visible = false;
@@ -1471,11 +1988,56 @@ export class GameEngine {
         continue;
       }
 
-      // Cheerful pop-out arc when newly revealed from an interactive hideout!
+      const isConcealed =
+        t.hiddenInHideoutId !== null ||
+        t.hiddenInDigMoundId !== null ||
+        t.lockedByChainPuzzle;
+
+      // Playful Runaway animals hop cheerfully between verified 0-clipping spots!
+      let hopLift = 0;
+      if (t.runaway && !isConcealed && this.hintedId !== t.spec.id) {
+        const rw = t.runaway;
+        if (!rw.hopping) {
+          rw.waitTimer -= dt;
+          if (rw.waitTimer <= 0 && rw.waypoints.length >= 2) {
+            const nextIdx = (rw.currentIdx + 1) % rw.waypoints.length;
+            rw.hopStart.copy(t.root.position);
+            rw.hopStart.y = t.baseY;
+            rw.hopEnd.copy(rw.waypoints[nextIdx]);
+            rw.currentIdx = nextIdx;
+            rw.hopping = true;
+            rw.hopProgress = 0;
+            this.spawnDiscoverySparks(t.root.position, 0xfef08a, 5, false);
+            this.callbacks.onRunawayHop?.();
+          }
+        } else {
+          rw.hopProgress = Math.min(1, rw.hopProgress + dt * 0.92);
+          const p = rw.hopProgress;
+          const ease = p * p * (3 - 2 * p);
+          t.root.position.x = THREE.MathUtils.lerp(rw.hopStart.x, rw.hopEnd.x, ease);
+          t.root.position.z = THREE.MathUtils.lerp(rw.hopStart.z, rw.hopEnd.z, ease);
+          t.baseY = THREE.MathUtils.lerp(rw.hopStart.y, rw.hopEnd.y, ease);
+          t.placedPos.set(t.root.position.x, t.baseY, t.root.position.z);
+          hopLift = Math.sin(p * Math.PI) * 1.15;
+          const faceYaw = Math.atan2(
+            rw.hopEnd.x - rw.hopStart.x,
+            rw.hopEnd.z - rw.hopStart.z,
+          );
+          t.visual.rotation.y = faceYaw;
+          t.baseRotY = faceYaw;
+          if (rw.hopProgress >= 1) {
+            rw.hopping = false;
+            rw.waitTimer = 5.2 + (i % 3) * 1.4;
+            this.spawnDiscoverySparks(t.root.position, 0xfff3b0, 4, false);
+          }
+        }
+      }
+
+      // Cheerful pop-out arc when newly revealed from an interactive hideout / dig mound / chain puzzle!
       let revealLift = 0;
-      if (t.hiddenInHideoutId === null && t.revealAnim > 0 && t.revealAnim < 1) {
+      if (!isConcealed && t.revealAnim > 0 && t.revealAnim < 1) {
         t.revealAnim = Math.min(1, t.revealAnim + dt * 2.6);
-        revealLift = Math.sin(t.revealAnim * Math.PI) * 0.58;
+        revealLift = Math.sin(t.revealAnim * Math.PI) * 0.65;
         const popScale = 0.55 + Math.min(1, t.revealAnim * 1.4) * 0.45;
         t.root.scale.setScalar(popScale);
         if (t.revealAnim >= 1) {
@@ -1487,7 +2049,7 @@ export class GameEngine {
       const isHinted = this.hintedId === t.spec.id && this.hintMode !== 'radar';
       if (isHinted) {
         const hop = Math.abs(Math.sin(elapsed * 4.5)) * 0.26;
-        t.root.position.y = t.baseY + hop + revealLift;
+        t.root.position.y = t.baseY + hop + revealLift + hopLift;
         t.hintRing.rotation.z = elapsed * 2.2;
         const pulse = 1 + Math.sin(elapsed * 6) * 0.16;
         t.hintRing.scale.set(pulse, pulse, 1);
@@ -1497,13 +2059,14 @@ export class GameEngine {
           bMat.opacity = 0.24 + Math.sin(elapsed * 4.2) * 0.14;
         }
       } else if (amp > 0) {
-        t.root.position.y = t.baseY + Math.sin(elapsed * 2.1 + i) * amp + revealLift;
+        t.root.position.y =
+          t.baseY + Math.sin(elapsed * 2.1 + i) * amp + revealLift + hopLift;
       } else {
-        t.root.position.y = t.baseY + revealLift;
+        t.root.position.y = t.baseY + revealLift + hopLift;
       }
 
       // Lively idle animations so living animals & gleaming treasures feel alive!
-      if (ANIMATED_ANIMAL_IDS.has(t.spec.id)) {
+      if (ANIMATED_ANIMAL_IDS.has(t.spec.id) && !t.runaway?.hopping) {
         t.visual.rotation.z = Math.sin(elapsed * 2.4 + i * 1.3) * 0.065;
         t.visual.rotation.y =
           t.baseRotY + Math.sin(elapsed * 1.3 + i * 0.9) * 0.16;

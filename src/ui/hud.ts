@@ -1,8 +1,10 @@
+import { GAME_MODES } from '../game/gameModes';
 import type { GameSnapshot } from '../game/state';
 import type { Difficulty, TimeOfDay, WorldConfig } from '../types/game';
 
 export interface HudActions {
   onSelectDifficulty: (diff: Difficulty) => void;
+  onCycleGameMode: () => void;
   onCardClick: (itemId: string) => void;
   onHintClick: () => void;
   onOpenLevels: () => void;
@@ -26,10 +28,15 @@ export class HudController {
   private readonly worldEmoji = document.getElementById('world-emoji');
   private readonly worldTitle = document.getElementById('world-title');
   private readonly progressBadge = document.getElementById('progress-badge');
+  private readonly blitzPill = document.getElementById('blitz-pill');
+  private readonly comboPill = document.getElementById('combo-pill');
+  private readonly safariViewfinder = document.getElementById('safari-viewfinder');
+  private readonly shutterFlash = document.getElementById('shutter-flash');
   private readonly cardsStrip = document.getElementById('cards-strip');
   private readonly radarPill = document.getElementById('radar-pill');
   private readonly toastEl = document.getElementById('toast');
   private readonly btnHint = document.getElementById('btn-hint') as HTMLButtonElement | null;
+  private readonly btnMode = document.getElementById('btn-mode') as HTMLButtonElement | null;
   private readonly btnLevels = document.getElementById('btn-levels');
   private readonly btnReset = document.getElementById('btn-reset');
   private readonly btnAlbum = document.getElementById('btn-album');
@@ -39,7 +46,7 @@ export class HudController {
   private readonly btnSound = document.getElementById('btn-sound');
 
   private toastTimer: number | null = null;
-  private renderedLevelId: string | null = null;
+  private renderedKey: string | null = null;
   private queueBadgeEl: HTMLDivElement | null = null;
   private readonly actions: HudActions;
 
@@ -58,6 +65,7 @@ export class HudController {
       });
 
     this.btnHint?.addEventListener('click', () => this.actions.onHintClick());
+    this.btnMode?.addEventListener('click', () => this.actions.onCycleGameMode());
     this.btnLevels?.addEventListener('click', () => this.actions.onOpenLevels());
     this.btnReset?.addEventListener('click', () => this.actions.onResetLevel());
     this.btnAlbum?.addEventListener('click', () => this.actions.onOpenAlbum());
@@ -67,11 +75,64 @@ export class HudController {
     this.btnSound?.addEventListener('click', () => this.actions.onToggleMute());
   }
 
+  triggerShutterFlash(): void {
+    if (!this.shutterFlash) return;
+    this.shutterFlash.classList.add('flash');
+    window.setTimeout(() => {
+      this.shutterFlash?.classList.remove('flash');
+    }, 60);
+  }
+
   render(snapshot: GameSnapshot, level: WorldConfig): void {
+    const modeMeta =
+      GAME_MODES.find((m) => m.id === snapshot.gameMode) ?? GAME_MODES[0];
+
     if (this.worldEmoji) this.worldEmoji.textContent = level.emoji;
-    if (this.worldTitle) this.worldTitle.textContent = level.name;
+    if (this.worldTitle) {
+      this.worldTitle.textContent =
+        snapshot.gameMode === 'quatsch'
+          ? `${level.name} 🤪`
+          : level.name;
+    }
     if (this.progressBadge) {
       this.progressBadge.textContent = `${snapshot.foundIds.size} / ${level.items.length}`;
+    }
+
+    // Blitz countdown & score badge
+    if (this.blitzPill) {
+      const showBlitz = snapshot.gameMode === 'blitz' && snapshot.gameStarted;
+      this.blitzPill.classList.toggle('hidden', !showBlitz);
+      if (showBlitz) {
+        this.blitzPill.textContent = `⏱️ ${snapshot.blitzTimeLeft}s · ⭐ ${snapshot.blitzScore}`;
+        this.blitzPill.classList.toggle('urgent', snapshot.blitzTimeLeft <= 10);
+      }
+    }
+
+    // Combo streak badge
+    if (this.comboPill) {
+      const showCombo = snapshot.comboCount >= 2 && snapshot.gameStarted && !snapshot.winOpen;
+      this.comboPill.classList.toggle('hidden', !showCombo);
+      if (showCombo) {
+        this.comboPill.textContent = `🔥 ${snapshot.comboCount}× Kombo!`;
+      }
+    }
+
+    // Foto-Safari Viewfinder overlay
+    if (this.safariViewfinder) {
+      const showVf =
+        snapshot.gameMode === 'safari' &&
+        snapshot.gameStarted &&
+        !snapshot.levelsOpen &&
+        !snapshot.albumOpen &&
+        !snapshot.settingsOpen &&
+        !snapshot.winOpen;
+      this.safariViewfinder.classList.toggle('hidden', !showVf);
+    }
+
+    // Bottom mode cycle button
+    if (this.btnMode) {
+      this.btnMode.dataset.mode = snapshot.gameMode;
+      this.btnMode.textContent = `${modeMeta.emoji} ${modeMeta.shortLabel}`;
     }
 
     document
@@ -84,13 +145,14 @@ export class HudController {
         btn.classList.toggle('profi', isActive && d === 'profi');
       });
 
-    if (this.cardsStrip && this.renderedLevelId !== level.id) {
-      this.renderedLevelId = level.id;
+    const stripKey = `${level.id}:${snapshot.gameMode}`;
+    if (this.cardsStrip && this.renderedKey !== stripKey) {
+      this.renderedKey = stripKey;
       this.cardsStrip.innerHTML = '';
       for (const item of level.items) {
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'obj-card';
+        card.className = item.isQuatsch ? 'obj-card quatsch-card' : 'obj-card';
         card.dataset.itemId = item.id;
         card.innerHTML = `<span class="emoji">${item.emoji}</span><span class="label">${item.name}</span>`;
         card.addEventListener('click', () => this.actions.onCardClick(item.id));
@@ -103,7 +165,7 @@ export class HudController {
     }
 
     if (this.cardsStrip) {
-      const isProfi = snapshot.difficulty === 'profi';
+      const isProfi = snapshot.difficulty === 'profi' && snapshot.gameMode !== 'quatsch';
       const activeSet = new Set(snapshot.activeQuestIds);
       this.cardsStrip
         .querySelectorAll<HTMLButtonElement>('.obj-card')
@@ -193,6 +255,6 @@ export class HudController {
     }
     this.toastTimer = window.setTimeout(() => {
       this.toastEl?.classList.remove('show');
-    }, 2400);
+    }, 2600);
   }
 }

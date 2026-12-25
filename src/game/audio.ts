@@ -686,4 +686,106 @@ export class SoundManager {
       this.playTone(n, 'triangle', 0.35, times[i], 0.2);
     });
   }
+
+  /** Silly comic spring-boing + playful giggle notes for Quatsch-Modus discoveries! */
+  playQuatschGiggle(): void {
+    this.unlock();
+    if (this.muted) return;
+    this.playTone(260, 'triangle', 0.16, 0, 0.17, 680);
+    this.playTone(587.33, 'sine', 0.1, 0.12, 0.15, 783.99);
+    this.playTone(698.46, 'sine', 0.1, 0.21, 0.15, 987.77);
+    this.playTone(880, 'sine', 0.18, 0.3, 0.15, 1174.66);
+  }
+
+  /** Crisp mechanical camera shutter click + cheerful snapshot chime for Foto-Safari! */
+  playCameraShutter(): void {
+    this.unlock();
+    if (this.muted) return;
+    this.playTone(1400, 'square', 0.025, 0, 0.09, 320);
+    this.playTone(950, 'triangle', 0.035, 0.04, 0.11, 220);
+    this.playTone(1046.5, 'sine', 0.2, 0.1, 0.12);
+    this.playTone(1318.5, 'sine', 0.22, 0.17, 0.11);
+  }
+
+  /** Satisfying multi-tap digging / bubble-popping feedback! */
+  playDigTap(tapsRemaining: number, kind: string): void {
+    this.unlock();
+    if (this.muted) return;
+    if (kind === 'bubble' || kind === 'energy') {
+      if (tapsRemaining <= 0) {
+        this.playTone(380, 'sine', 0.12, 0, 0.18, 1280);
+        this.playTone(880, 'triangle', 0.22, 0.08, 0.15);
+      } else {
+        const base = tapsRemaining === 2 ? 420 : 580;
+        this.playTone(base, 'sine', 0.1, 0, 0.14, base * 1.45);
+      }
+      return;
+    }
+    if (tapsRemaining <= 0) {
+      this.playTone(260, 'triangle', 0.12, 0, 0.16, 540);
+      this.playTone(659.25, 'sine', 0.18, 0.08, 0.15);
+      this.playTone(987.77, 'sine', 0.24, 0.15, 0.15);
+    } else {
+      const pitch = tapsRemaining === 2 ? 220 : 300;
+      this.playTone(pitch, 'triangle', 0.09, 0, 0.14, pitch * 0.72);
+      this.playTone(pitch * 1.6, 'sine', 0.07, 0.04, 0.09, pitch * 2.1);
+    }
+  }
+
+  /** Dramatic, kid-friendly cause-and-effect trigger sound for each world's Chain Puzzle! */
+  playChainTrigger(worldId: WorldId): void {
+    this.unlock();
+    if (this.muted) return;
+    if (worldId === 'pirate' || worldId === 'dino') {
+      this.playTone(150, 'triangle', 0.34, 0, 0.24, 42);
+      this.playTone(85, 'sine', 0.38, 0.02, 0.2, 34);
+      this.playTone(420, 'sine', 0.32, 0.14, 0.11, 760);
+    } else if (worldId === 'reef') {
+      this.playTone(1174.66, 'sine', 0.35, 0, 0.16);
+      this.playTone(783.99, 'sine', 0.28, 0.14, 0.12, 1046.5);
+    } else if (worldId === 'space' || worldId === 'forest') {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+        this.playTone(f, 'sine', 0.24, i * 0.055, 0.13);
+      });
+    } else {
+      this.playTone(587.33, 'triangle', 0.22, 0, 0.16);
+      this.playTone(880, 'sine', 0.26, 0.1, 0.15);
+      this.playTone(1174.66, 'sine', 0.3, 0.2, 0.14);
+    }
+  }
+
+  /** Cheeky playful chirp when a runaway animal hops to a new spot! */
+  playRunawayGiggle(): void {
+    this.unlock();
+    if (this.muted) return;
+    this.playTone(520, 'sine', 0.07, 0, 0.08, 760);
+    this.playTone(680, 'sine', 0.08, 0.07, 0.08, 920);
+  }
+
+  /** Sparkling water splash + happy dolphin chirp when tapping ocean/moat water! */
+  playWaterSplash(): void {
+    this.unlock();
+    if (this.muted) return;
+    this.playTone(340, 'sine', 0.14, 0, 0.11, 780);
+    this.playTone(780, 'sine', 0.12, 0.1, 0.1, 1220);
+    this.playTone(260, 'triangle', 0.16, 0.16, 0.1, 140);
+  }
+
+  /** Rising pentatonic combo chime for quick consecutive discoveries! */
+  playComboChime(combo: number): void {
+    this.unlock();
+    if (this.muted || combo < 2) return;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+    const startIdx = Math.min(scale.length - 3, combo - 2);
+    for (let i = 0; i < 3; i++) {
+      this.playTone(scale[startIdx + i], 'sine', 0.22, i * 0.065, 0.14);
+    }
+  }
+
+  /** Gentle countdown pulse during the final 10 seconds of Blitz-Suche! */
+  playBlitzTick(urgent: boolean): void {
+    this.unlock();
+    if (this.muted) return;
+    this.playTone(urgent ? 880 : 660, 'triangle', 0.06, 0, urgent ? 0.1 : 0.06);
+  }
 }

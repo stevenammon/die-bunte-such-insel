@@ -200,6 +200,14 @@ const INTERACTIVE_WOBBLE_KEYWORDS = [
   'scarecrow',
   'tent',
   'chest',
+  'windmill',
+  'radar',
+  'chalet',
+  'volcano',
+  'submarine',
+  'lighthouse',
+  'cottage',
+  'barn',
 ];
 
 function isInteractiveWobbleObstacle(name: string): boolean {

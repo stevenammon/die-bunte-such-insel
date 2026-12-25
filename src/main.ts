@@ -2,13 +2,19 @@ import './styles/main.css';
 import { SoundManager } from './game/audio';
 import { ConfettiOverlay } from './game/confetti';
 import { GameEngine } from './game/engine';
+import { GAME_MODES } from './game/gameModes';
 import { GameState } from './game/state';
 import {
   getDefaultGraphicsQuality,
   setActiveGraphicsQuality,
 } from './graphics/performanceProfile';
 import { LEVELS } from './objects/catalog';
-import type { Difficulty, GraphicsQuality, TimeOfDay } from './types/game';
+import type {
+  Difficulty,
+  GameMode,
+  GraphicsQuality,
+  TimeOfDay,
+} from './types/game';
 import {
   installGlobalErrorHandlers,
   showErrorBanner,
@@ -21,6 +27,8 @@ const TIME_TOASTS: Record<TimeOfDay, string> = {
   sunset: '🌅 Goldener Sonnenuntergang!',
   night: '🌙 Nacht-Modus – 🔦 Taschenlampe an!',
 };
+
+const MODE_ORDER: readonly GameMode[] = ['classic', 'quatsch', 'blitz', 'safari'];
 
 function describeDirection(x: number, z: number): string {
   const lr = x < -1.4 ? 'links' : x > 1.4 ? 'rechts' : 'in der Mitte';
@@ -81,8 +89,39 @@ function bootstrap(): void {
   const syncEngineLevel = (): void => {
     const snap = state.getSnapshot();
     const level = state.getCurrentLevel();
-    engine?.loadLevel(level, snap.difficulty, snap.roundSeed, snap.timeOfDay);
+    engine?.loadLevel(
+      level,
+      snap.difficulty,
+      snap.roundSeed,
+      snap.timeOfDay,
+      snap.gameMode,
+    );
   };
+
+  // 1-second Blitz-Suche countdown loop (auto-pauses cleanly whenever overlays are open)
+  window.setInterval(() => {
+    const before = state.getSnapshot();
+    if (
+      before.gameMode !== 'blitz' ||
+      !before.gameStarted ||
+      before.winOpen ||
+      before.levelsOpen ||
+      before.albumOpen ||
+      before.settingsOpen ||
+      before.blitzEnded
+    ) {
+      return;
+    }
+    const ended = state.tickBlitzSecond();
+    const after = state.getSnapshot();
+    if (ended) {
+      sound.playFanfare();
+      confetti?.celebration();
+      hud.showToast(`⏱️ Zeit um! Super gemacht: ⭐ ${after.blitzScore} Punkte!`);
+    } else if (after.blitzTimeLeft <= 10 && after.blitzTimeLeft > 0) {
+      sound.playBlitzTick(after.blitzTimeLeft <= 5);
+    }
+  }, 1000);
 
   const triggerHint = (specificItemId?: string): void => {
     const snap = state.getSnapshot();
@@ -104,14 +143,34 @@ function bootstrap(): void {
 
     sound.playHintSound();
 
+    // If this target is locked behind the world's Chain Puzzle, point straight to the trigger landmark!
+    const existingTarget = engine
+      ?.getActiveTargets()
+      .find((t) => t.spec.id === chosen.id);
+    if (existingTarget?.lockedByChainPuzzle) {
+      const chain = engine?.getActiveChainPuzzle();
+      state.setHint(chosen.id, 2);
+      engine?.focusHint(chosen.id, 'fly');
+      hud.showToast(
+        chain?.hintText ?? '💡 Tipp: Tippe das leuchtende Wahrzeichen an!',
+      );
+      startHintCooldown(3);
+      return;
+    }
+    if (existingTarget?.hiddenInDigMoundId) {
+      state.setHint(chosen.id, 2);
+      engine?.focusHint(chosen.id, 'fly');
+      hud.showToast(`⛏️ Tippe 3× auf den Hügel für ${chosen.emoji} ${chosen.name}!`);
+      startHintCooldown(3);
+      return;
+    }
+
     const sameTarget = snap.hintedId === chosen.id;
 
-    if (snap.difficulty === 'profi') {
-      // Optional sound clue in Profi mode (plays item's signature sound!)
+    if (snap.difficulty === 'profi' && snap.gameMode !== 'quatsch') {
       if (snap.audioSettings.profiSoundHints) {
         sound.playItemSound(chosen.id);
       }
-      // Profi 3-stage hint: 1 = Hot/Cold Radar, 2 = Golden Sky-Beacon, 3 = Camera Fly
       if (!sameTarget || snap.hintStage === 0) {
         state.setHint(chosen.id, 1);
         engine?.focusHint(chosen.id, 'radar');
@@ -144,9 +203,10 @@ function bootstrap(): void {
       return;
     }
 
-    // Knifflig 2-stage hint: 1 = Golden Sky-Beacon, 2 = Camera Fly
     const isKniffligBeaconStage =
-      snap.difficulty === 'knifflig' && !(sameTarget && snap.hintStage === 1);
+      snap.difficulty === 'knifflig' &&
+      snap.gameMode !== 'quatsch' &&
+      !(sameTarget && snap.hintStage === 1);
 
     if (isKniffligBeaconStage) {
       state.setHint(chosen.id, 1);
@@ -190,8 +250,25 @@ function bootstrap(): void {
     }
   };
 
+  const handleSelectGameMode = (mode: GameMode): void => {
+    sound.playClick();
+    if (state.setGameMode(mode)) {
+      stopHintCooldown();
+      syncEngineLevel();
+      const meta = GAME_MODES.find((m) => m.id === mode);
+      if (meta) {
+        hud.showToast(`${meta.emoji} ${meta.label}: ${meta.description}`);
+      }
+    }
+  };
+
   const hud = new HudController({
     onSelectDifficulty: handleSelectDifficulty,
+    onCycleGameMode: () => {
+      const cur = state.getSnapshot().gameMode;
+      const next = MODE_ORDER[(MODE_ORDER.indexOf(cur) + 1) % MODE_ORDER.length];
+      handleSelectGameMode(next);
+    },
     onCardClick: (itemId) => {
       const snap = state.getSnapshot();
       if (snap.foundIds.has(itemId)) return;
@@ -226,7 +303,7 @@ function bootstrap(): void {
       stopHintCooldown();
       state.resetCurrentLevel(true);
       syncEngineLevel();
-      hud.showToast('🔄 Alle Schätze neu versteckt!');
+      hud.showToast('🔄 Alle Schätze & Rätsel neu gemischt!');
       sound.speakReshuffle();
     },
     onCycleTimeOfDay: () => {
@@ -252,13 +329,22 @@ function bootstrap(): void {
       sound.unlock();
       sound.playClick();
       state.startGame();
+      const snap = state.getSnapshot();
       const level = state.getCurrentLevel();
       sound.playMusicForWorld(level.id);
       sound.preloadWorldVoices(
         level.id,
         level.items.map((i) => i.id),
       );
-      hud.showToast(`Los geht's in „${level.name}“! 🎉`);
+      if (snap.gameMode === 'quatsch') {
+        hud.showToast(`🤪 Quatsch-Modus in „${level.name}“! Was gehört hier nicht hin?`);
+      } else if (snap.gameMode === 'blitz') {
+        hud.showToast(`⏱️ Blitz-Suche gestartet! 60 Sekunden – los geht's!`);
+      } else if (snap.gameMode === 'safari') {
+        hud.showToast(`📸 Foto-Safari! Tippe auf Schätze für echte 3D-Fotos!`);
+      } else {
+        hud.showToast(`Los geht's in „${level.name}“! 🎉`);
+      }
       sound.speakWorldWelcome(level.id, level.name);
     },
     onSelectLevel: (idx, closeOverlay) => {
@@ -280,6 +366,7 @@ function bootstrap(): void {
       }
     },
     onSelectDifficulty: handleSelectDifficulty,
+    onSelectGameMode: handleSelectGameMode,
     onCloseLevels: () => {
       sound.playClick();
       state.setLevelsOpen(false);
@@ -307,8 +394,6 @@ function bootstrap(): void {
         const nextQuality = patch.graphicsQuality;
         setActiveGraphicsQuality(nextQuality);
         engine?.setGraphicsQuality(nextQuality);
-        // Reload current world cleanly when toggling mobile ('low') so water resolution,
-        // particle density, and scanned landmark props adapt immediately.
         if (prevQuality === 'low' || nextQuality === 'low') {
           syncEngineLevel();
         }
@@ -324,7 +409,7 @@ function bootstrap(): void {
       sound.playClick();
       state.resetAllProgress();
       syncEngineLevel();
-      hud.showToast('🗑️ Fortschritt & Album zurückgesetzt');
+      hud.showToast('🗑️ Fortschritt & Foto-Album zurückgesetzt');
     },
     onNextLevel: () => {
       sound.playClick();
@@ -379,6 +464,7 @@ function bootstrap(): void {
           );
         },
         onTargetFound: (target, clientX, clientY) => {
+          const snapBefore = state.getSnapshot();
           const res = state.markFound(target.spec.id);
           if (res.notActiveQuest) {
             sound.playClick();
@@ -388,12 +474,50 @@ function bootstrap(): void {
           }
           if (!res.newlyFound) return;
 
+          // Capture a genuine 3D Polaroid snapshot BEFORE the object jumps away in Foto-Safari mode!
+          if (snapBefore.gameMode === 'safari' && engine) {
+            hud.triggerShutterFlash();
+            sound.playCameraShutter();
+            void engine.captureSafariSnapshot(clientX, clientY).then((url) => {
+              if (url) state.recordSafariPhoto(target.spec.id, url);
+            });
+          }
+
           engine?.markTargetFound(target.spec.id);
-          sound.playItemSound(target.spec.id);
-          confetti?.burst(36, clientX, clientY);
-          hud.showToast(
-            `Super! ${target.spec.emoji} ${target.spec.name} gefunden! 🎉`,
-          );
+
+          if (target.spec.isQuatsch) {
+            sound.playQuatschGiggle();
+          } else if (snapBefore.gameMode !== 'safari') {
+            sound.playItemSound(target.spec.id);
+          }
+
+          if (res.combo >= 2) {
+            sound.playComboChime(res.combo);
+          }
+
+          confetti?.burst(res.combo >= 3 ? 52 : 36, clientX, clientY);
+
+          if (target.spec.isQuatsch && target.spec.quatschQuip) {
+            hud.showToast(target.spec.quatschQuip);
+          } else if (snapBefore.gameMode === 'safari') {
+            hud.showToast(`📸 Klick! Tolles 3D-Foto von ${target.spec.emoji} ${target.spec.name}!`);
+          } else if (target.runaway) {
+            hud.showToast(
+              `🐾 Erwischt! ${target.spec.emoji} ${target.spec.name} gefangen!${res.combo >= 2 ? ` 🔥 ${res.combo}×` : ''}`,
+            );
+          } else if (snapBefore.gameMode === 'blitz') {
+            hud.showToast(
+              `⚡ +${res.pointsAdded} Pkt & +4s! ${target.spec.emoji} ${target.spec.name}`,
+            );
+          } else if (res.combo >= 2) {
+            hud.showToast(
+              `🔥 ${res.combo}× Kombo! ${target.spec.emoji} ${target.spec.name} gefunden! 🎉`,
+            );
+          } else {
+            hud.showToast(
+              `Super! ${target.spec.emoji} ${target.spec.name} gefunden! 🎉`,
+            );
+          }
 
           if (res.wonLevel) {
             const currentWorld = state.getCurrentLevel();
@@ -417,6 +541,41 @@ function bootstrap(): void {
         onHideoutOpened: (hideout) => {
           sound.playHideoutOpen(hideout.kind);
           hud.showToast(`✨ Aha! ${hideout.label} geöffnet!`);
+        },
+        onDigMoundTapped: (mound) => {
+          sound.playDigTap(mound.tapsRemaining, mound.kind);
+          if (mound.cleared) {
+            confetti?.burst(26, window.innerWidth * 0.5, window.innerHeight * 0.5);
+            hud.showToast(`🎉 Super! ${mound.label} ${mound.actionVerb}!`);
+          } else if (mound.tapsRemaining === 1) {
+            hud.showToast(
+              mound.kind === 'bubble' || mound.kind === 'energy'
+                ? '🫧 Fast! Noch 1× antippen!'
+                : '⛏️ Fast geschafft! Noch 1× graben!',
+            );
+          } else {
+            hud.showToast(
+              mound.kind === 'bubble' || mound.kind === 'energy'
+                ? `🫧 Plopp! Noch ${mound.tapsRemaining}× tippen!`
+                : `⛏️ Noch ${mound.tapsRemaining}× graben!`,
+            );
+          }
+        },
+        onChainPuzzleTriggered: (puzzle) => {
+          sound.playChainTrigger(puzzle.worldId);
+          confetti?.burst(32, window.innerWidth * 0.5, window.innerHeight * 0.45);
+          hud.showToast(puzzle.actionToast);
+        },
+        onRunawayHop: () => {
+          sound.playRunawayGiggle();
+        },
+        onWaterSurprise: () => {
+          sound.playWaterSplash();
+          hud.showToast('🐬 Platsch! Da springt ein fröhlicher Delfin!');
+        },
+        onSkySurprise: () => {
+          sound.playClick();
+          hud.showToast('✨ Glitzer-Sternenstaub am Himmel!');
         },
         onPropTapped: (obstacleId) => {
           sound.playPropSound(obstacleId);

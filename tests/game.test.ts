@@ -400,4 +400,95 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
       expect(Number.isFinite(pos.getZ(i))).toBe(true);
     }
   });
+
+  it('bietet Quatsch-Modus (0 Clipping), Blitz-Suche, Foto-Safari, 3x-Ausgraben & Kettenrätsel in allen 9 Welten', async () => {
+    const {
+      CHAIN_PUZZLE_SPECS,
+      getEffectiveWorldConfig,
+      QUATSCH_SETS,
+      RUNAWAY_IDS_BY_WORLD,
+    } = await import('../src/game/gameModes');
+    const { createChainPuzzle, createDigMound, createLeapingDolphinMesh } = await import(
+      '../src/game/puzzles'
+    );
+
+    const validIds = new Set(ALL_OBJECT_SPECS.map((s) => s.id));
+    for (const level of LEVELS) {
+      // 1. Quatsch-Modus: 5 valid out-of-place items with 0 Box3 clipping!
+      const quatschEntries = QUATSCH_SETS[level.id];
+      expect(quatschEntries.length).toBe(5);
+      for (const q of quatschEntries) {
+        expect(validIds.has(q.itemId), `Ungültige Quatsch-ID ${q.itemId} in ${level.id}`).toBe(
+          true,
+        );
+      }
+
+      const quatschLvl = getEffectiveWorldConfig(level, 'quatsch');
+      const world = buildWorld(level.id);
+      const placedBoxes: THREE.Box3[] = [];
+      for (const spec of quatschLvl.items) {
+        const mesh = createObjectMesh(spec.id);
+        const box = measureLocalBox(mesh);
+        const res = resolveSafePlacement(
+          spec,
+          box,
+          world,
+          'normal',
+          placedBoxes,
+          level.cameraPos,
+          0,
+        );
+        for (const obs of world.obstacles) {
+          expect(res.worldBox.intersectsBox(obs.box)).toBe(false);
+        }
+        placedBoxes.push(res.worldBox);
+      }
+
+      // 2. Chain Puzzle trigger landmark exists in world.obstacles
+      const chainSpec = CHAIN_PUZZLE_SPECS[level.id];
+      const triggerObs = world.obstacles.find((o) => o.id === chainSpec.triggerObstacleId);
+      expect(
+        triggerObs,
+        `ChainPuzzle-Trigger ${chainSpec.triggerObstacleId} fehlt in ${level.id}`,
+      ).toBeDefined();
+      const puzzle = createChainPuzzle(
+        level.id,
+        triggerObs!.box,
+        level.items[0].id,
+        new THREE.Vector3(1, 0.5, 1),
+      );
+      expect(puzzle.triggered).toBe(false);
+
+      // 3. Dig Mound & Runaway list valid
+      const mound = createDigMound(
+        level.id,
+        level.items[0].id,
+        new THREE.Vector3(0, 0.5, 0),
+        new THREE.Vector3(0.6, 0.6, 0.6),
+      );
+      expect(mound.tapsRemaining).toBe(3);
+      expect(RUNAWAY_IDS_BY_WORLD[level.id].length).toBeGreaterThanOrEqual(2);
+    }
+
+    // 4. Leaping dolphin mesh valid
+    expect(createLeapingDolphinMesh().children.length).toBeGreaterThanOrEqual(4);
+
+    // 5. GameState: Quatsch, Blitz timer + combos, Foto-Safari Polaroid storage
+    const st = new GameState(LEVELS);
+    expect(st.setGameMode('quatsch')).toBe(true);
+    expect(st.getCurrentLevel().items.length).toBe(5);
+    expect(st.setGameMode('blitz')).toBe(true);
+    st.startGame();
+    const r1 = st.markFound(st.getCurrentLevel().items[0].id);
+    const r2 = st.markFound(st.getCurrentLevel().items[1].id);
+    expect(r1.combo).toBe(1);
+    expect(r2.combo).toBe(2);
+    expect(st.getSnapshot().blitzScore).toBe(300); // 100 + 200
+    st.tickBlitzSecond();
+    expect(st.getSnapshot().blitzTimeLeft).toBeGreaterThan(0);
+
+    expect(st.setGameMode('safari')).toBe(true);
+    st.recordSafariPhoto('car', 'data:image/jpeg;base64,abc');
+    expect(st.getSnapshot().safariPhotos['car']).toBe('data:image/jpeg;base64,abc');
+  });
 });
