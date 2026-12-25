@@ -11,6 +11,10 @@ import {
   getSkyPresetForTime,
   tryLoadHdriEnvironment,
 } from '../graphics/atmosphere';
+import {
+  createContactShadowMesh,
+  updateRealisticShaders,
+} from '../graphics/realisticShaders';
 import type {
   ActiveTarget,
   BonusTarget,
@@ -230,13 +234,13 @@ export class GameEngine {
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 65;
-    this.sunLight.shadow.camera.left = -12.5;
-    this.sunLight.shadow.camera.right = 12.5;
-    this.sunLight.shadow.camera.top = 12.5;
-    this.sunLight.shadow.camera.bottom = -12.5;
-    this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.camera.far = 62;
+    this.sunLight.shadow.camera.left = -11.4;
+    this.sunLight.shadow.camera.right = 11.4;
+    this.sunLight.shadow.camera.top = 11.4;
+    this.sunLight.shadow.camera.bottom = -11.4;
+    this.sunLight.shadow.bias = -0.00028;
+    this.sunLight.shadow.normalBias = 0.024;
     this.scene.add(this.sunLight);
 
     this.fillLight = new THREE.DirectionalLight(0x9ec5e8, 0.52);
@@ -472,8 +476,8 @@ export class GameEngine {
       this.bloomPass.threshold = timeOfDay === 'night' ? 0.78 : 0.95;
     }
 
-    // Optional async HDRI upgrade during daylight
-    if (timeOfDay === 'day') {
+    // Async CC0 HDRI IBL upgrade during day & golden sunset
+    if (timeOfDay === 'day' || timeOfDay === 'sunset') {
       void tryLoadHdriEnvironment(config.id, this.pmremGenerator).then((hdrRT) => {
         if (!hdrRT || this.disposed || this.loadSeq !== seq) {
           hdrRT?.dispose();
@@ -482,7 +486,7 @@ export class GameEngine {
         if (this.envRT) this.envRT.dispose();
         this.envRT = hdrRT;
         this.scene.environment = hdrRT.texture;
-        this.scene.environmentIntensity = 1.0;
+        this.scene.environmentIntensity = timeOfDay === 'sunset' ? 0.72 : 1.02;
       });
     }
   }
@@ -561,6 +565,14 @@ export class GameEngine {
       root.name = `target-${spec.id}`;
       root.position.copy(placement.position);
       root.add(visual);
+
+      if (!spec.floatAmp) {
+        const contactShadow = createContactShadowMesh(localBox);
+        if (contactShadow) {
+          contactShadow.name = `shadow-${spec.id}`;
+          root.add(contactShadow);
+        }
+      }
 
       const hitSphere = createHitSphere(localBox, difficulty, spec.hitRadius);
       hitSphere.name = `hit-${spec.id}`;
@@ -900,6 +912,7 @@ export class GameEngine {
 
       const dt = Math.min(this.clock.getDelta(), 0.05);
       const elapsed = this.clock.elapsedTime;
+      updateRealisticShaders(elapsed);
 
       if (this.currentWorld) {
         this.currentWorld.update(elapsed, dt);

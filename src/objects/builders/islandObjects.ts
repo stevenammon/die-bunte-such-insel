@@ -7,7 +7,12 @@ import {
   pbrSurfaceMat,
   plushMat,
 } from '../../worlds/shared/materials';
-import { createCuteEye, createStarGeometry, createWheel } from './parts';
+import {
+  createCuteEye,
+  createOrganicLoftGeometry,
+  createStarGeometry,
+  createWheel,
+} from './parts';
 
 export type ObjectBuilderMap = Record<string, () => THREE.Group>;
 
@@ -156,65 +161,67 @@ export const ISLAND_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 4. Grüner Dino – organic sculpted leathery dinosaur figurine with scales & ridge plates */
+  /** 4. Grüner Dino – seamless sculpted organic dinosaur figurine with dorsal plates */
   dino: () => {
     const g = new THREE.Group();
     const skin = pbrSurfaceMat('rock', {
       tint: 0x457d44,
-      normalScale: 0.75,
-      roughness: 0.72,
+      normalScale: 0.85,
+      roughness: 0.7,
     });
     const underbelly = pbrSurfaceMat('sand', {
       tint: 0xb2bc84,
       normalScale: 0.5,
       roughness: 0.8,
     });
-    const ridgeMat = pbrSurfaceMat('bark', { tint: 0xc49c48, normalScale: 0.8 });
+    const ridgeMat = pbrSurfaceMat('bark', { tint: 0xc49c48, normalScale: 0.85 });
 
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.33, 20, 16), skin);
-    torso.scale.set(0.88, 1.12, 1.2);
-    torso.position.set(0, 0.48, 0);
-    g.add(torso);
+    const bodyGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.25, -0.88], rx: 0.02, ry: 0.02 },
+        { pos: [0, 0.34, -0.54], rx: 0.11, ry: 0.12 },
+        { pos: [0, 0.46, -0.18], rx: 0.23, ry: 0.26 },
+        { pos: [0, 0.52, 0.08], rx: 0.25, ry: 0.27 },
+        { pos: [0, 0.74, 0.2], rx: 0.14, ry: 0.15 },
+        { pos: [0, 0.98, 0.26], rx: 0.14, ry: 0.15 },
+        { pos: [0, 1.02, 0.44], rx: 0.15, ry: 0.14 },
+        { pos: [0, 0.99, 0.62], rx: 0.09, ry: 0.085 },
+      ],
+      18,
+      34,
+    );
+    g.add(new THREE.Mesh(bodyGeo, skin));
 
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 14), underbelly);
-    belly.scale.set(0.82, 1.0, 0.72);
-    belly.position.set(0, 0.46, 0.17);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), underbelly);
+    belly.scale.set(0.84, 1.0, 0.68);
+    belly.position.set(0, 0.48, 0.18);
     g.add(belly);
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.36, 14), skin);
-    neck.position.set(0, 0.85, 0.16);
-    neck.rotation.x = 0.22;
-    g.add(neck);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), skin);
-    head.scale.set(0.88, 0.84, 1.42);
-    head.position.set(0, 1.04, 0.3);
-    g.add(head);
-
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.72, 14), skin);
-    tail.rotation.x = -Math.PI * 0.44;
-    tail.position.set(0, 0.36, -0.56);
-    g.add(tail);
-
-    for (let i = 0; i < 4; i++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.15, 8), ridgeMat);
-      spike.position.set(0, 0.94 - i * 0.15, 0.04 - i * 0.17);
-      spike.rotation.x = -0.45 - i * 0.12;
+    for (let i = 0; i < 5; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 8), ridgeMat);
+      spike.scale.set(0.55, 1, 1.35);
+      spike.position.set(0, 0.92 - i * 0.13, 0.08 - i * 0.17);
+      spike.rotation.x = -0.42 - i * 0.1;
       g.add(spike);
     }
 
     for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.2, 8, 12), skin);
-      leg.position.set(side * 0.19, 0.18, 0);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.2, 8, 12), skin);
+      leg.position.set(side * 0.19, 0.19, -0.02);
       g.add(leg);
 
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.13, 6, 10), skin);
-      arm.position.set(side * 0.25, 0.62, 0.22);
-      arm.rotation.x = 0.75;
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), skin);
+      foot.scale.set(1.0, 0.45, 1.35);
+      foot.position.set(side * 0.19, 0.04, 0.03);
+      g.add(foot);
+
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.13, 6, 10), skin);
+      arm.position.set(side * 0.22, 0.6, 0.21);
+      arm.rotation.x = 0.72;
       g.add(arm);
 
       const eye = createCuteEye(0.044);
-      eye.position.set(side * 0.14, 1.1, 0.44);
+      eye.position.set(side * 0.13, 1.06, 0.46);
       g.add(eye);
     }
     return g;

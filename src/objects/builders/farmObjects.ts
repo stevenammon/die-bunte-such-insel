@@ -5,94 +5,181 @@ import {
   metalMat,
   pbrSurfaceMat,
   plushMat,
-  toyMat,
 } from '../../worlds/shared/materials';
 import type { ObjectBuilderMap } from './islandObjects';
-import { createCuteEye, createWheel } from './parts';
+import {
+  createCuteEye,
+  createOrganicLoftGeometry,
+  createSculptedBevelBox,
+  createWheel,
+} from './parts';
 
 export const FARM_OBJECT_BUILDERS: ObjectBuilderMap = {
+  /** Sculpted clearcoat farm tractor with beveled hood, chrome grille, mudguards, and framed glass cab */
   tractor: () => {
     const g = new THREE.Group();
-    const green = clearcoatMat(0x16a34a, 0.22, 0.26);
-    const yellow = clearcoatMat(0xfacc15, 0.24, 0.18);
-    const glass = glassMat(0xbae6fd, 0.5, 0.06);
+    const green = clearcoatMat(0x16803c, 0.2, 0.3);
+    const yellow = clearcoatMat(0xeab308, 0.22, 0.2);
+    const darkMetal = metalMat(0x28313d, 0.34);
+    const chrome = metalMat(0xdce3ec, 0.16);
+    const glass = glassMat(0xbae6fd, 0.56, 0.05);
 
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.48), green);
-    hood.position.set(0, 0.34, 0.2);
+    // Sculpted lower chassis frame
+    const chassis = new THREE.Mesh(createSculptedBevelBox(0.32, 0.14, 0.74, 0.02), darkMetal);
+    chassis.position.set(0, 0.2, 0.04);
+    g.add(chassis);
+
+    // Beveled engine hood + chrome radiator grille + headlights
+    const hood = new THREE.Mesh(createSculptedBevelBox(0.34, 0.28, 0.48, 0.045), green);
+    hood.position.set(0, 0.36, 0.2);
     g.add(hood);
 
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.36), glass);
+    const grille = new THREE.Mesh(createSculptedBevelBox(0.24, 0.18, 0.04, 0.01), darkMetal);
+    grille.position.set(0, 0.35, 0.44);
+    g.add(grille);
+
+    const stripe = new THREE.Mesh(createSculptedBevelBox(0.355, 0.045, 0.44, 0.01), yellow);
+    stripe.position.set(0, 0.36, 0.18);
+    g.add(stripe);
+
+    const lampMat = clearcoatMat(0xfff7cc, 0.1, 0.1);
+    for (const sx of [-0.14, 0.14]) {
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 12), lampMat);
+      lamp.rotation.x = Math.PI / 2;
+      lamp.position.set(sx, 0.38, 0.44);
+      g.add(lamp);
+
+      // Curved mudguard fender over each rear wheel
+      const fender = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.26, 0.15, 16, 1, true, -0.9, 1.8),
+        green,
+      );
+      fender.rotation.z = Math.PI / 2;
+      fender.position.set(sx * 1.85, 0.24, -0.18);
+      g.add(fender);
+    }
+
+    // Glass operator cab with dark metal corner A-pillars + beveled canopy roof
+    const cab = new THREE.Mesh(createSculptedBevelBox(0.4, 0.36, 0.34, 0.025), glass);
     cab.position.set(0, 0.56, -0.14);
     g.add(cab);
 
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.42), yellow);
+    for (const sx of [-0.19, 0.19]) {
+      for (const sz of [-0.3, 0.02]) {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.36, 6), darkMetal);
+        pillar.position.set(sx, 0.56, sz);
+        g.add(pillar);
+      }
+    }
+
+    const roof = new THREE.Mesh(createSculptedBevelBox(0.48, 0.065, 0.42, 0.02), yellow);
     roof.position.set(0, 0.77, -0.14);
     g.add(roof);
 
-    const pipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.032, 0.036, 0.26, 8),
-      metalMat(0x334155, 0.35),
-    );
-    pipe.position.set(0.14, 0.58, 0.34);
-    g.add(pipe);
+    // Chrome curved exhaust stack
+    const exhaustCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.15, 0.46, 0.32),
+      new THREE.Vector3(0.16, 0.66, 0.32),
+      new THREE.Vector3(0.19, 0.76, 0.28),
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(exhaustCurve, 8, 0.024, 8, false), chrome));
 
-    // Iconic big rear wheels & smaller front wheels
+    // Iconic big lugged rear wheels & smaller steerable front wheels
     for (const sx of [-1, 1]) {
       const rear = createWheel(0.22, 0.14);
       rear.position.set(sx * 0.26, 0.22, -0.18);
       g.add(rear);
-      const front = createWheel(0.13, 0.1);
-      front.position.set(sx * 0.22, 0.13, 0.3);
+      const front = createWheel(0.135, 0.1);
+      front.position.set(sx * 0.22, 0.135, 0.32);
       g.add(front);
     }
     return g;
   },
 
+  /** Sculpted organic Holstein dairy cow with curved spine, soft snout, horns & hooves */
   cow: () => {
     const g = new THREE.Group();
-    const white = plushMat(0xf8fafc, 0xffffff, 0.9);
-    const black = plushMat(0x1e293b, 0x475569, 0.92);
-    const pink = plushMat(0xf9a8d4, 0xffffff, 0.85);
+    const white = plushMat(0xf4f4f0, 0xffffff, 0.88);
+    const black = plushMat(0x1f242c, 0x475569, 0.9);
+    const pink = plushMat(0xe8a0b8, 0xffffff, 0.82);
+    const hornMat = clearcoatMat(0xe6d6b8, 0.28, 0.05);
+    const hoofMat = clearcoatMat(0x282624, 0.34, 0.08);
 
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.3, 0.58), white);
-    body.position.set(0, 0.36, 0);
-    g.add(body);
+    // Seamless organic bovine torso -> shoulders -> neck -> head -> muzzle
+    const bodyGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.38, -0.34], rx: 0.14, ry: 0.15 },
+        { pos: [0, 0.41, -0.16], rx: 0.21, ry: 0.19 },
+        { pos: [0, 0.4, 0.08], rx: 0.2, ry: 0.19 },
+        { pos: [0, 0.44, 0.26], rx: 0.15, ry: 0.16 },
+        { pos: [0, 0.52, 0.38], rx: 0.135, ry: 0.13 },
+        { pos: [0, 0.48, 0.52], rx: 0.1, ry: 0.085 },
+      ],
+      18,
+      28,
+    );
+    g.add(new THREE.Mesh(bodyGeo, white));
 
-    for (const [x, y, z] of [
-      [0.16, 0.4, 0.06],
-      [-0.16, 0.34, -0.12],
+    // Rounded soft pink cow muzzle
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.098, 16, 12), pink);
+    muzzle.scale.set(1.18, 0.78, 0.88);
+    muzzle.position.set(0, 0.46, 0.53);
+    g.add(muzzle);
+
+    // Organic Holstein coat patches hugging the body
+    for (const [x, y, z, sx, sy, sz] of [
+      [0.16, 0.43, 0.04, 0.42, 0.85, 1.2],
+      [-0.16, 0.39, -0.14, 0.42, 0.9, 1.15],
+      [0.05, 0.52, -0.18, 0.85, 0.4, 0.95],
     ]) {
-      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), black);
-      spot.scale.set(0.45, 0.9, 1.1);
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), black);
+      spot.scale.set(sx, sy, sz);
       spot.position.set(x, y, z);
       g.add(spot);
     }
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.28), white);
-    head.position.set(0, 0.52, 0.36);
-    g.add(head);
-
-    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.12), pink);
-    muzzle.position.set(0, 0.45, 0.52);
-    g.add(muzzle);
+    // Swishing curved tail with dark tuft
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.42, -0.32),
+      new THREE.Vector3(0.04, 0.28, -0.4),
+      new THREE.Vector3(0.06, 0.14, -0.38),
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 8, 0.018, 6, false), white));
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.09, 8), black);
+    tuft.rotation.x = Math.PI;
+    tuft.position.set(0.06, 0.12, -0.38);
+    g.add(tuft);
 
     for (const sx of [-1, 1]) {
-      const eye = createCuteEye(0.038);
-      eye.position.set(sx * 0.11, 0.56, 0.49);
+      const eye = createCuteEye(0.034);
+      eye.position.set(sx * 0.105, 0.54, 0.46);
       g.add(eye);
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.1, 6), toyMat(0xe5d3b3));
-      horn.position.set(sx * 0.1, 0.67, 0.34);
+
+      // Curved ears & horns
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), black);
+      ear.scale.set(1.4, 0.52, 0.68);
+      ear.position.set(sx * 0.16, 0.57, 0.35);
+      ear.rotation.z = sx * -0.25;
+      g.add(ear);
+
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.1, 8), hornMat);
+      horn.position.set(sx * 0.09, 0.65, 0.36);
+      horn.rotation.z = sx * -0.32;
       g.add(horn);
     }
+
     for (const [lx, lz] of [
-      [-0.12, 0.2],
-      [0.12, 0.2],
-      [-0.12, -0.2],
-      [0.12, -0.2],
+      [-0.12, 0.18],
+      [0.12, 0.18],
+      [-0.12, -0.22],
+      [0.12, -0.22],
     ]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.045, 0.24, 8), white);
-      leg.position.set(lx, 0.12, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.19, 6, 10), white);
+      leg.position.set(lx, 0.16, lz);
       g.add(leg);
+      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.055, 10), hoofMat);
+      hoof.position.set(lx, 0.028, lz);
+      g.add(hoof);
     }
     return g;
   },

@@ -17,22 +17,47 @@ import {
 
 function createCoralTree(color: number, scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const mat = pbrSurfaceMat('stone', { tint: color, roughness: 0.62, normalScale: 1.1 });
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.25, 10), mat);
-  trunk.position.y = 0.62;
-  g.add(trunk);
+  const mat = pbrSurfaceMat('stone', { tint: color, roughness: 0.58, normalScale: 1.35 });
+  const tipMat = pbrSurfaceMat('stone', {
+    tint: new THREE.Color(color).lerp(new THREE.Color(0xfff1f2), 0.26).getHex(),
+    roughness: 0.5,
+    normalScale: 1.1,
+  });
 
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI * 2) / 4 + 0.3;
-    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.95, 8), mat);
-    branch.position.set(Math.cos(a) * 0.32, 1.25, Math.sin(a) * 0.32);
-    branch.rotation.z = -Math.cos(a) * 0.55;
-    branch.rotation.x = Math.sin(a) * 0.55;
-    g.add(branch);
+  // Curved organic main coral stem
+  const stemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.06, 0.45, -0.04),
+    new THREE.Vector3(-0.04, 0.92, 0.05),
+    new THREE.Vector3(0.02, 1.35, 0),
+  ]);
+  const stemGeo = new THREE.TubeGeometry(stemCurve, 12, 0.16, 10, false);
+  g.add(new THREE.Mesh(stemGeo, mat));
 
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mat);
-    bulb.position.set(Math.cos(a) * 0.58, 1.65, Math.sin(a) * 0.58);
-    g.add(bulb);
+  // 5 gracefully arching staghorn coral limbs with forked tips
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5 + 0.25;
+    const hBase = 0.52 + (i % 2) * 0.24;
+    const reach = 0.54 + (i % 3) * 0.12;
+    const limbCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, hBase, 0),
+      new THREE.Vector3(Math.cos(a) * reach * 0.55, hBase + 0.34, Math.sin(a) * reach * 0.55),
+      new THREE.Vector3(Math.cos(a) * reach, hBase + 0.88, Math.sin(a) * reach),
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(limbCurve, 10, 0.095, 8, false), mat));
+
+    // Rounded organic polyp crown at branch tip
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), tipMat);
+    tip.position.set(Math.cos(a) * reach, hBase + 0.9, Math.sin(a) * reach);
+    g.add(tip);
+
+    // Secondary mini-fork
+    const a2 = a + 0.42;
+    const subCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(a) * reach * 0.55, hBase + 0.34, Math.sin(a) * reach * 0.55),
+      new THREE.Vector3(Math.cos(a2) * reach * 0.92, hBase + 0.68, Math.sin(a2) * reach * 0.92),
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(subCurve, 6, 0.06, 7, false), tipMat));
   }
   g.scale.setScalar(scale);
   return g;
@@ -42,7 +67,7 @@ export function buildCoralReefWorld(): BuiltWorld {
   const b = new WorldSceneBuilder();
   const playAreaRadius = 7.6;
 
-  // Expansive sandy ocean floor with gentle sand dunes & distant reef ridges to the blue horizon
+  // Expansive sandy ocean floor with gentle sand dunes, distant reef ridges & dancing sun caustics
   const { mesh: terrain, getGroundY } = createWideLandscapeTerrain({
     mode: 'lunar_plains',
     playRadius: playAreaRadius,
@@ -54,6 +79,13 @@ export function buildCoralReefWorld(): BuiltWorld {
     seed: 11.4,
     span: 120,
     repeat: [26, 26],
+    shader: {
+      cliffColor: 0x3b6e7c,
+      cliffStrength: 0.5,
+      causticsStrength: 0.78,
+      causticsMaxY: 18,
+      causticsColor: 0xa5f3fc,
+    },
   });
   b.addGround(terrain);
 

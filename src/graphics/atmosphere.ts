@@ -5,51 +5,44 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import type { TimeOfDay, WorldId } from '../types/game';
 import { getSoftCloudTexture, getWaterNormalTexture } from './pbrTextures';
 
-const rgbeLoader = new RGBELoader();
-let hdriManifestPromise: Promise<Partial<Record<WorldId, string>>> | null = null;
+import hdriManifestData from '../../public/hdri/manifest.json';
 
-async function loadHdriManifest(): Promise<Partial<Record<WorldId, string>>> {
-  if (!hdriManifestPromise) {
-    hdriManifestPromise = (async () => {
-      try {
-        const res = await fetch('./hdri/manifest.json', { cache: 'no-cache' });
-        if (!res.ok) return {};
-        return (await res.json()) as Partial<Record<WorldId, string>>;
-      } catch {
-        return {};
-      }
-    })();
-  }
-  return hdriManifestPromise;
-}
+const rgbeLoader = new RGBELoader();
+const EMBEDDED_HDRI_MANIFEST = hdriManifestData as Partial<Record<WorldId, string>>;
+const hdriTextureCache = new Map<string, Promise<THREE.DataTexture | null>>();
 
 /**
- * Optional 360-degree HDRI (.hdr) loader: place Poly Haven CC0 .hdr files in
- * `public/hdri/` and map `worldId -> "./hdri/file.hdr"` in `public/hdri/manifest.json`
- * to automatically upgrade a world's lighting and reflections.
+ * 360-degree CC0 HDRI (.hdr) loader: maps `worldId -> "./hdri/file.hdr"` in
+ * `public/hdri/manifest.json` (embedded at build time) and caches equirectangular
+ * textures so switching worlds is instant.
  */
 export async function tryLoadHdriEnvironment(
   worldId: WorldId,
   pmrem: THREE.PMREMGenerator,
 ): Promise<THREE.WebGLRenderTarget | null> {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
-  const manifest = await loadHdriManifest();
-  const url = manifest[worldId];
+  if (typeof window === 'undefined') return null;
+  const url = EMBEDDED_HDRI_MANIFEST[worldId];
   if (!url) return null;
 
-  return new Promise((resolve) => {
-    rgbeLoader.load(
-      url,
-      (hdrTex) => {
-        hdrTex.mapping = THREE.EquirectangularReflectionMapping;
-        const rt = pmrem.fromEquirectangular(hdrTex);
-        hdrTex.dispose();
-        resolve(rt);
-      },
-      undefined,
-      () => resolve(null),
-    );
-  });
+  let texPromise = hdriTextureCache.get(url);
+  if (!texPromise) {
+    texPromise = new Promise<THREE.DataTexture | null>((resolve) => {
+      rgbeLoader.load(
+        url,
+        (hdrTex) => {
+          hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+          resolve(hdrTex);
+        },
+        undefined,
+        () => resolve(null),
+      );
+    });
+    hdriTextureCache.set(url, texPromise);
+  }
+
+  const hdrTex = await texPromise;
+  if (!hdrTex) return null;
+  return pmrem.fromEquirectangular(hdrTex);
 }
 
 export interface SkyPreset {

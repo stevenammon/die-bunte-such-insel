@@ -4,10 +4,15 @@ import {
   glowMat,
   matteMat,
   metalMat,
+  plushMat,
   toyMat,
 } from '../../worlds/shared/materials';
 import type { ObjectBuilderMap } from './islandObjects';
-import { createCuteEye, createStarGeometry } from './parts';
+import {
+  createCuteEye,
+  createOrganicLoftGeometry,
+  createStarGeometry,
+} from './parts';
 
 export const FOREST_OBJECT_BUILDERS: ObjectBuilderMap = {
   /** 22. Eule – wise woodland owl with ear tufts, big golden eyes & scalloped belly */
@@ -141,54 +146,73 @@ export const FOREST_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 25. Einhorn – sparkling white baby unicorn with golden horn & pastel mane */
+  /** 25. Einhorn – sculpted organic velvet-white unicorn with arched equine neck, golden horn & flowing mane */
   unicorn: () => {
     const g = new THREE.Group();
-    const white = glossMat(0xffffff);
-    const pink = glossMat(0xf472b6);
-    const gold = metalMat(0xfacc15, 0.2);
+    const white = plushMat(0xf5f4f0, 0xffffff, 0.84);
+    const gold = metalMat(0xf4c430, 0.16);
+    const hoofMat = metalMat(0xd4a428, 0.24);
 
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.38, 8, 14), white);
-    body.rotation.x = Math.PI / 2;
-    body.position.set(0, 0.44, 0);
-    g.add(body);
+    // Seamless arched equine body -> chest -> graceful neck -> slender muzzle
+    const bodyGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.44, -0.34], rx: 0.15, ry: 0.16 },
+        { pos: [0, 0.46, -0.14], rx: 0.21, ry: 0.2 },
+        { pos: [0, 0.46, 0.1], rx: 0.19, ry: 0.19 },
+        { pos: [0, 0.62, 0.23], rx: 0.13, ry: 0.14 },
+        { pos: [0, 0.82, 0.29], rx: 0.125, ry: 0.125 },
+        { pos: [0, 0.83, 0.44], rx: 0.095, ry: 0.095 },
+        { pos: [0, 0.78, 0.56], rx: 0.068, ry: 0.068 },
+      ],
+      18,
+      32,
+    );
+    g.add(new THREE.Mesh(bodyGeo, white));
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.36, 12), white);
-    neck.position.set(0, 0.68, 0.24);
-    neck.rotation.x = 0.3;
-    g.add(neck);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), white);
-    head.scale.set(0.88, 0.92, 1.35);
-    head.position.set(0, 0.84, 0.34);
-    g.add(head);
-
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.32, 10), gold);
-    horn.position.set(0, 1.08, 0.44);
-    horn.rotation.x = 0.45;
+    // Spiraled golden horn
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.34, 14), gold);
+    horn.position.set(0, 1.04, 0.42);
+    horn.rotation.x = 0.46;
     g.add(horn);
 
-    // Rainbow pastel mane tufts
-    const maneCols = [0xf472b6, 0xa855f7, 0x38bdf8];
+    // Flowing pastel silk mane crest + arched tail
+    const maneCols = [0xe879b4, 0xa855f7, 0x38bdf8, 0xf472b6];
     maneCols.forEach((c, idx) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), glossMat(c));
-      m.position.set(0, 0.88 - idx * 0.13, 0.18 - idx * 0.05);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), plushMat(c, 0xffffff, 0.65));
+      m.scale.set(0.65, 1.15, 1.1);
+      m.position.set(0, 0.9 - idx * 0.1, 0.2 - idx * 0.045);
       g.add(m);
     });
 
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.36, 10), pink);
-    tail.rotation.x = -0.6;
-    tail.position.set(0, 0.42, -0.44);
-    g.add(tail);
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.5, -0.32),
+      new THREE.Vector3(0, 0.38, -0.48),
+      new THREE.Vector3(0, 0.2, -0.52),
+    ]);
+    g.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(tailCurve, 12, 0.06, 10, false),
+        plushMat(0xe879b4, 0xffffff, 0.65),
+      ),
+    );
 
     for (const s of [-1, 1]) {
-      const eye = createCuteEye(0.048);
-      eye.position.set(s * 0.13, 0.88, 0.44);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.11, 8), white);
+      ear.position.set(s * 0.07, 0.95, 0.28);
+      ear.rotation.z = -s * 0.2;
+      g.add(ear);
+
+      const eye = createCuteEye(0.04);
+      eye.position.set(s * 0.105, 0.86, 0.42);
       g.add(eye);
-      for (const lz of [-0.18, 0.18]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.34, 8), white);
-        leg.position.set(s * 0.14, 0.17, lz);
+
+      for (const lz of [-0.2, 0.18]) {
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.26, 6, 10), white);
+        leg.position.set(s * 0.13, 0.21, lz);
         g.add(leg);
+        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 0.06, 10), hoofMat);
+        hoof.position.set(s * 0.13, 0.03, lz);
+        g.add(hoof);
       }
     }
     return g;

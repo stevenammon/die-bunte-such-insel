@@ -2,36 +2,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AssetManifestEntry } from '../types/game';
 
-/**
- * Optional external .glb / .gltf manifest.
- * Drop Kenney / Quaternius / Blender assets into `public/models/<id>.glb`
- * and register them here (or in `public/models/manifest.json`) to automatically
- * replace any procedural mesh with zero changes to game or UI code.
- */
-const BUILTIN_ASSET_MANIFEST: Partial<Record<string, AssetManifestEntry>> = {};
+import modelManifestData from '../../public/models/manifest.json';
 
-let dynamicManifestPromise: Promise<Partial<Record<string, AssetManifestEntry>>> | null =
-  null;
+/**
+ * External .glb / .gltf manifest (embedded at build time from `public/models/manifest.json`).
+ * Drop CC0 Poly Haven / Quaternius / Blender assets into `public/models/` and map
+ * `objectId -> { url, targetSize?, rotY?, yOffset? }` to seamlessly upgrade procedural meshes.
+ */
+const BUILTIN_ASSET_MANIFEST = modelManifestData as Partial<
+  Record<string, AssetManifestEntry>
+>;
+
 const gltfLoader = new GLTFLoader();
 const templateCache = new Map<string, Promise<THREE.Group | null>>();
-
-async function loadManifest(): Promise<Partial<Record<string, AssetManifestEntry>>> {
-  if (!dynamicManifestPromise) {
-    dynamicManifestPromise = (async () => {
-      try {
-        const res = await fetch('./models/manifest.json', { cache: 'no-cache' });
-        if (!res.ok) return { ...BUILTIN_ASSET_MANIFEST };
-        const json = (await res.json()) as Partial<
-          Record<string, AssetManifestEntry>
-        >;
-        return { ...BUILTIN_ASSET_MANIFEST, ...json };
-      } catch {
-        return { ...BUILTIN_ASSET_MANIFEST };
-      }
-    })();
-  }
-  return dynamicManifestPromise;
-}
 
 /**
  * Normalizes any loaded GLTF scene so it matches the target bounding height,
@@ -70,8 +53,18 @@ export function normalizeLoadedModel(
 
   clone.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (m && 'envMapIntensity' in m) {
+          (m as THREE.MeshStandardMaterial).envMapIntensity = 1.18;
+        }
+        const std = m as THREE.MeshStandardMaterial | undefined;
+        if (std?.map) std.map.anisotropy = 8;
+        if (std?.normalMap) std.normalMap.anisotropy = 8;
+      }
     }
   });
 
@@ -88,12 +81,11 @@ export async function loadGltfAssetIfConfigured(
   objectId: string,
   referenceBox: THREE.Box3,
 ): Promise<THREE.Group | null> {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+  if (typeof window === 'undefined') {
     return null;
   }
 
-  const manifest = await loadManifest();
-  const entry = manifest[objectId];
+  const entry = BUILTIN_ASSET_MANIFEST[objectId];
   if (!entry || !entry.url) {
     return null;
   }

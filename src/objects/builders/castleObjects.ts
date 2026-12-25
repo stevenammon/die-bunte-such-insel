@@ -7,7 +7,7 @@ import {
   toyMat,
 } from '../../worlds/shared/materials';
 import type { ObjectBuilderMap } from './islandObjects';
-import { createCuteEye } from './parts';
+import { createCuteEye, createOrganicLoftGeometry } from './parts';
 
 export const CASTLE_OBJECT_BUILDERS: ObjectBuilderMap = {
   /** 54. Goldkrone – royal gleaming golden crown with red & blue gems */
@@ -40,51 +40,73 @@ export const CASTLE_OBJECT_BUILDERS: ObjectBuilderMap = {
     return g;
   },
 
-  /** 55. Baby-Drache – adorable emerald baby dragon with wings, horns & belly */
+  /** 55. Baby-Drache – sculpted organic emerald dragon with curved lofted body & arched webbed wings */
   dragon: () => {
     const g = new THREE.Group();
-    const green = glossMat(0x10b981);
-    const belly = toyMat(0xfde047);
-    const wingMat = glossMat(0xf97316);
+    const green = glossMat(0x0f8a62);
+    const belly = toyMat(0xecc64b, { roughness: 0.62 });
+    const wingMat = glossMat(0xd96318);
+    const hornMat = glossMat(0xf4e3b8);
 
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 14), green);
-    torso.scale.set(0.95, 1.12, 1.1);
-    torso.position.y = 0.42;
-    g.add(torso);
+    // Seamless S-curved dragon body from tail tip -> chest -> graceful neck -> snout
+    const bodyGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.18, -0.78], rx: 0.02, ry: 0.02 },
+        { pos: [0, 0.24, -0.46], rx: 0.09, ry: 0.095 },
+        { pos: [0, 0.38, -0.1], rx: 0.23, ry: 0.24 },
+        { pos: [0, 0.48, 0.12], rx: 0.21, ry: 0.22 },
+        { pos: [0, 0.7, 0.18], rx: 0.12, ry: 0.125 },
+        { pos: [0, 0.84, 0.24], rx: 0.155, ry: 0.145 },
+        { pos: [0, 0.81, 0.44], rx: 0.095, ry: 0.085 },
+      ],
+      18,
+      32,
+    );
+    g.add(new THREE.Mesh(bodyGeo, green));
 
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), belly);
-    chest.scale.set(0.85, 1.0, 0.6);
-    chest.position.set(0, 0.4, 0.2);
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), belly);
+    chest.scale.set(0.82, 1.02, 0.64);
+    chest.position.set(0, 0.43, 0.2);
     g.add(chest);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), green);
-    head.scale.set(0.95, 0.9, 1.25);
-    head.position.set(0, 0.82, 0.18);
-    g.add(head);
+    // Sculpted arched dragon bat-wing silhouette
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.quadraticCurveTo(0.2, 0.28, 0.46, 0.24);
+    wingShape.quadraticCurveTo(0.38, 0.04, 0.44, -0.14);
+    wingShape.quadraticCurveTo(0.26, -0.06, 0.2, -0.16);
+    wingShape.quadraticCurveTo(0.1, -0.05, 0, -0.12);
+    wingShape.closePath();
 
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.62, 10), green);
-    tail.rotation.x = -Math.PI * 0.42;
-    tail.position.set(0, 0.28, -0.45);
-    g.add(tail);
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+      depth: 0.024,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    });
+    wingGeo.translate(0, 0, -0.012);
 
     for (const s of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 8), belly);
-      horn.position.set(s * 0.12, 1.04, 0.1);
-      horn.rotation.z = -s * 0.25;
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.18, 10), hornMat);
+      horn.position.set(s * 0.1, 0.98, 0.16);
+      horn.rotation.z = -s * 0.28;
+      horn.rotation.x = -0.35;
       g.add(horn);
 
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.05), wingMat);
-      wing.position.set(s * 0.38, 0.56, -0.1);
-      wing.rotation.z = s * 0.4;
-      wing.rotation.y = -s * 0.35;
+      const wing = new THREE.Mesh(wingGeo, wingMat);
+      wing.scale.x = s;
+      wing.position.set(s * 0.18, 0.56, -0.04);
+      wing.rotation.y = -s * 0.45;
+      wing.rotation.z = s * 0.18;
       g.add(wing);
 
-      const eye = createCuteEye(0.052);
-      eye.position.set(s * 0.12, 0.87, 0.35);
+      const eye = createCuteEye(0.046);
+      eye.position.set(s * 0.115, 0.87, 0.35);
       g.add(eye);
 
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.16, 6, 8), green);
-      leg.position.set(s * 0.18, 0.16, 0.04);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.16, 6, 10), green);
+      leg.position.set(s * 0.17, 0.16, 0.04);
       g.add(leg);
     }
     return g;

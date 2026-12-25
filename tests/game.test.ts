@@ -343,4 +343,41 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     expect(updatedAudio.musicVol).toBe(0.4);
     expect(updatedAudio.profiSoundHints).toBe(false);
   });
+
+  it('wires real CC0 HDRIs, real CC0 glTF models, and valid organic loft geometry', async () => {
+    const hdriManifest = (await import('../public/hdri/manifest.json')).default as Record<
+      string,
+      string
+    >;
+    const modelManifest = (await import('../public/models/manifest.json')).default as Record<
+      string,
+      { url: string }
+    >;
+    const { createOrganicLoftGeometry } = await import('../src/objects/builders/parts');
+
+    expect(Object.keys(hdriManifest).length).toBeGreaterThanOrEqual(6);
+    for (const url of Object.values(hdriManifest)) {
+      expect(url.endsWith('.hdr')).toBe(true);
+    }
+
+    const allItemIds = new Set(LEVELS.flatMap((l) => l.items.map((i) => i.id)));
+    expect(Object.keys(modelManifest).length).toBeGreaterThanOrEqual(8);
+    for (const [id, entry] of Object.entries(modelManifest)) {
+      expect(allItemIds.has(id)).toBe(true);
+      expect(entry.url.endsWith('.gltf') || entry.url.endsWith('.glb')).toBe(true);
+    }
+
+    const loft = createOrganicLoftGeometry([
+      { pos: [0, 0.1, -0.5], rx: 0.05, ry: 0.05 },
+      { pos: [0, 0.3, 0.0], rx: 0.2, ry: 0.22 },
+      { pos: [0, 0.5, 0.4], rx: 0.1, ry: 0.1 },
+    ]);
+    const pos = loft.attributes.position as THREE.BufferAttribute;
+    expect(pos.count).toBeGreaterThan(100);
+    for (let i = 0; i < pos.count; i++) {
+      expect(Number.isFinite(pos.getX(i))).toBe(true);
+      expect(Number.isFinite(pos.getY(i))).toBe(true);
+      expect(Number.isFinite(pos.getZ(i))).toBe(true);
+    }
+  });
 });

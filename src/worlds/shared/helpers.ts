@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import type { PbrSurfaceKind } from '../../graphics/pbrTextures';
+import {
+  enhanceTerrainMaterial,
+  enhanceWeatheringMaterial,
+  getFoliageCardMaterial,
+  type TerrainShaderOptions,
+} from '../../graphics/realisticShaders';
 import type { WorldObstacle } from '../../types/game';
 import { metalMat, pbrSurfaceMat } from './materials';
 
@@ -172,10 +178,18 @@ export function createOrganicIslandTerrain(opts: OrganicTerrainOptions): {
   const mat = pbrSurfaceMat(surface, {
     tint: 0xffffff,
     repeat,
-    normalScale: 1.15,
-    roughness: 0.96,
-  });
+    normalScale: 1.25,
+    roughness: 0.94,
+  }).clone();
   mat.vertexColors = true;
+  enhanceTerrainMaterial(mat, {
+    cliffColor: 0x6c6960,
+    cliffStrength: 0.62,
+    wetLevel: 0.22,
+    causticsStrength: 0.38,
+    causticsMaxY: 0.14,
+    causticsColor: 0x99f6ff,
+  });
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -200,6 +214,7 @@ export interface WideLandscapeOptions {
   seed?: number;
   span?: number;
   repeat?: [number, number];
+  shader?: TerrainShaderOptions;
 }
 
 /**
@@ -407,10 +422,21 @@ export function createWideLandscapeTerrain(opts: WideLandscapeOptions): {
   const mat = pbrSurfaceMat(surface, {
     tint: 0xffffff,
     repeat,
-    normalScale: 1.2,
-    roughness: mode === 'alpine_peaks' ? 0.82 : 0.96,
-  });
+    normalScale: 1.25,
+    roughness: mode === 'alpine_peaks' ? 0.82 : 0.95,
+  }).clone();
   mat.vertexColors = true;
+
+  const defaultShader: TerrainShaderOptions =
+    mode === 'alpine_peaks'
+      ? { cliffColor: 0x5c6674, cliffStrength: 0.92 }
+      : mode === 'castle_hills'
+        ? { cliffColor: 0x636058, cliffStrength: 0.72, wetLevel: 0.16, causticsStrength: 0.22, causticsMaxY: 0.04 }
+        : mode === 'forest_valley'
+          ? { cliffColor: 0x5c584e, cliffStrength: 0.68 }
+          : { cliffColor: 0x6f7580, cliffStrength: 0.45 };
+
+  enhanceTerrainMaterial(mat, { ...defaultShader, ...opts.shader });
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -616,9 +642,63 @@ function buildCurvedPalmFrondGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+// Shared gently cupped botanical foliage card geometry (real 3D depth instead of flat planes)
+const SHARED_LEAF_CARD_GEO = (() => {
+  const geo = new THREE.PlaneGeometry(0.95, 0.95, 2, 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    pos.setZ(i, -(x * x + y * y) * 0.24);
+  }
+  geo.computeVertexNormals();
+  return geo;
+})();
+
+const SHARED_PINE_BOUGH_GEO = (() => {
+  const geo = new THREE.PlaneGeometry(0.92, 1.05, 2, 3);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i); // -0.525..+0.525
+    const t = (y + 0.525) / 1.05; // 0 at base, 1 at outer tip
+    // Natural downward droop along the conifer bough + slight V-cupping
+    pos.setZ(i, -t * t * 0.26 - Math.abs(x) * 0.14);
+  }
+  geo.computeVertexNormals();
+  return geo;
+})();
+
+const weatheredRockMatCache = new Map<string, THREE.MeshPhysicalMaterial>();
+
+function getWeatheredRockMat(tint: number): THREE.MeshPhysicalMaterial {
+  const key = tint.toString(16);
+  const cached = weatheredRockMatCache.get(key);
+  if (cached) return cached;
+
+  const col = new THREE.Color(tint);
+  const luma = col.r * 0.299 + col.g * 0.587 + col.b * 0.114;
+  const mat = pbrSurfaceMat('rock', {
+    tint,
+    normalScale: 1.65,
+    roughness: 0.9,
+  }).clone();
+
+  // Snowy alpine rocks gather frost on top; temperate/jungle rocks gather soft moss patina
+  if (luma > 0.68) {
+    enhanceWeatheringMaterial(mat, { mode: 'snow', strength: 0.65, color: 0xf4f8fc });
+  } else {
+    enhanceWeatheringMaterial(mat, { mode: 'moss', strength: 0.36, color: 0x4d6b3c });
+  }
+  mat.userData.sharedResource = true;
+  weatheredRockMatCache.set(key, mat);
+  return mat;
+}
+
 /**
- * Photorealistic layered alpine/forest conifer tree with bark trunk and
- * organic irregular needle boughs (never a smooth cartoon cone).
+ * Photorealistic layered alpine/forest conifer tree with flared bark trunk,
+ * inner shaded needle core, and radially fanned alpha-cutout spruce bough cards
+ * that gently sway in the wind.
  */
 export function createPineTree(
   scale = 1,
@@ -626,120 +706,193 @@ export function createPineTree(
   foliageTint = 0x3b6e44,
 ): THREE.Group {
   const g = new THREE.Group();
+  const trunkMat = pbrSurfaceMat('bark', {
+    tint: 0x7c5c44,
+    normalScale: 1.5,
+    repeat: [1, 3],
+  });
+
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.24, 1.2, 12),
-    pbrSurfaceMat('bark', { tint: 0x85644a, normalScale: 1.4 }),
+    new THREE.CylinderGeometry(0.08, 0.24, 2.75, 10),
+    trunkMat,
   );
-  trunk.position.y = 0.6;
+  trunk.position.y = 1.38;
   g.add(trunk);
 
-  const needleMat = pbrSurfaceMat('foliage', {
-    tint: foliageTint,
-    normalScale: 1.45,
-    roughness: 0.85,
+  // Subtle shaded inner silhouette core so the tree has solid depth & shadow density
+  const coreMat = pbrSurfaceMat('foliage', {
+    tint: new THREE.Color(foliageTint).multiplyScalar(0.68).getHex(),
+    normalScale: 1.35,
+    roughness: 0.88,
   });
-  const snowMat = pbrSurfaceMat('snow', { tint: 0xf4f8fc, normalScale: 0.9 });
+  const boughMat = getFoliageCardMaterial(
+    'pine',
+    new THREE.Color(foliageTint).multiplyScalar(1.38).getHex(),
+    0.032,
+  );
+  const snowMat = pbrSurfaceMat('snow', { tint: 0xf4f8fc, normalScale: 0.95 });
 
-  const layers = [
-    { y: 1.25, r: 1.05, h: 1.05 },
-    { y: 1.9, r: 0.86, h: 0.98 },
-    { y: 2.5, r: 0.65, h: 0.92 },
-    { y: 3.05, r: 0.42, h: 0.82 },
+  const tiers = [
+    { y: 1.15, r: 0.98, boughs: 7, bScale: 1.05 },
+    { y: 1.78, r: 0.82, boughs: 6, bScale: 0.92 },
+    { y: 2.38, r: 0.62, boughs: 6, bScale: 0.76 },
+    { y: 2.94, r: 0.4, boughs: 5, bScale: 0.56 },
   ];
 
-  layers.forEach((l, li) => {
-    const geo = new THREE.ConeGeometry(l.r, l.h, 14, 3);
-    const p = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const vx = p.getX(i);
-      const vy = p.getY(i);
-      const vz = p.getZ(i);
-      const ang = Math.atan2(vz, vx);
-      const wobble = 1 + 0.16 * Math.sin(ang * 5 + li * 1.7) + 0.08 * Math.cos(ang * 9);
-      if (vy < l.h * 0.35) {
-        p.setX(i, vx * wobble);
-        p.setZ(i, vz * wobble);
-        p.setY(i, vy - Math.abs(Math.sin(ang * 5 + li)) * 0.08);
-      }
-    }
-    geo.computeVertexNormals();
-    const cone = new THREE.Mesh(geo, needleMat);
-    cone.position.y = l.y;
-    g.add(cone);
+  // Compact dark inner conifer core
+  const coreCone = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.55, 10), coreMat);
+  coreCone.position.y = 2.2;
+  g.add(coreCone);
 
-    if (snowy) {
-      const cap = new THREE.Mesh(
-        new THREE.ConeGeometry(l.r * 0.72, l.h * 0.44, 14),
-        snowMat,
-      );
-      cap.position.y = l.y + l.h * 0.3;
-      g.add(cap);
+  tiers.forEach((tier, ti) => {
+    for (let i = 0; i < tier.boughs; i++) {
+      const ang = (i * Math.PI * 2) / tier.boughs + ti * 0.52;
+      const pivot = new THREE.Group();
+      pivot.position.set(0, tier.y + ((i % 2) - 0.5) * 0.08, 0);
+      pivot.rotation.y = ang;
+
+      const card = new THREE.Mesh(SHARED_PINE_BOUGH_GEO, boughMat);
+      card.position.set(0, 0, tier.r * 0.52);
+      card.rotation.x = Math.PI * 0.36;
+      card.rotation.z = ((i % 3) - 1) * 0.14;
+      card.scale.setScalar(tier.bScale);
+      pivot.add(card);
+
+      // Crossed vertical sub-bough for fullness from low angles
+      const cross = new THREE.Mesh(SHARED_PINE_BOUGH_GEO, boughMat);
+      cross.position.set(0, 0.06, tier.r * 0.44);
+      cross.rotation.x = Math.PI * 0.28;
+      cross.rotation.y = 0.45;
+      cross.scale.setScalar(tier.bScale * 0.82);
+      pivot.add(cross);
+
+      if (snowy) {
+        const snowPad = new THREE.Mesh(
+          new THREE.SphereGeometry(tier.r * 0.24, 10, 8),
+          snowMat,
+        );
+        snowPad.scale.set(1.15, 0.34, 1.55);
+        snowPad.position.set(0, 0.14, tier.r * 0.46);
+        pivot.add(snowPad);
+      }
+
+      g.add(pivot);
     }
   });
+
+  // Crown spire needles
+  for (let i = 0; i < 3; i++) {
+    const tip = new THREE.Mesh(SHARED_PINE_BOUGH_GEO, boughMat);
+    tip.position.set(0, 3.45, 0);
+    tip.rotation.y = (i * Math.PI) / 3;
+    tip.scale.set(0.42, 0.55, 0.42);
+    g.add(tip);
+  }
+  if (snowy) {
+    const crownSnow = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.48, 10), snowMat);
+    crownSnow.position.y = 3.55;
+    g.add(crownSnow);
+  }
 
   g.scale.setScalar(scale);
   return g;
 }
 
 /**
- * Photorealistic deciduous oak tree with forked bark limbs and organic canopy clusters.
+ * Photorealistic deciduous oak tree with curved root-flared bark trunk,
+ * forked organic limbs, inner shaded canopy core, and wind-swaying alpha-cutout
+ * serrated leaf-cluster cards.
  */
 export function createOakTree(scale = 1, leafTint = 0x5c9646): THREE.Group {
   const g = new THREE.Group();
-  const bark = pbrSurfaceMat('bark', { tint: 0x8a6d55, normalScale: 1.5 });
+  const bark = pbrSurfaceMat('bark', { tint: 0x80634c, normalScale: 1.55, repeat: [1, 3] });
 
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.17, 0.32, 1.45, 12),
-    bark,
-  );
-  trunk.position.y = 0.72;
-  g.add(trunk);
+  // Gracefully curving tapered oak trunk with flared root base
+  const trunkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.06, 0.65, -0.04),
+    new THREE.Vector3(-0.04, 1.35, 0.04),
+    new THREE.Vector3(0.02, 1.85, 0.0),
+  ]);
+  const trunkGeo = new THREE.TubeGeometry(trunkCurve, 12, 0.21, 10, false);
+  const tp = trunkGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < tp.count; i++) {
+    const y = tp.getY(i);
+    const t = Math.max(0, Math.min(1, y / 1.85));
+    const c = trunkCurve.getPoint(t);
+    const flare = t < 0.22 ? 1.48 - t * 2.1 : THREE.MathUtils.lerp(1.05, 0.58, t);
+    tp.setX(i, c.x + (tp.getX(i) - c.x) * flare);
+    tp.setZ(i, c.z + (tp.getZ(i) - c.z) * flare);
+  }
+  trunkGeo.computeVertexNormals();
+  g.add(new THREE.Mesh(trunkGeo, bark));
 
-  // Forked boughs
-  for (const [bx, bz, rz] of [
-    [0.24, 0.1, -0.45],
-    [-0.22, -0.12, 0.48],
-  ] as [number, number, number][]) {
-    const branch = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.13, 0.85, 8),
-      bark,
-    );
-    branch.position.set(bx, 1.48, bz);
-    branch.rotation.z = rz;
-    g.add(branch);
+  // 4 organic forked primary limbs
+  const limbDirs: [number, number, number, number][] = [
+    [0.52, 2.02, 0.28, -0.58],
+    [-0.5, 1.98, -0.24, 0.56],
+    [0.2, 2.12, -0.48, -0.28],
+    [-0.24, 2.08, 0.45, 0.34],
+  ];
+  for (const [lx, ly, lz] of limbDirs) {
+    const lc = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 1.38, 0),
+      new THREE.Vector3(lx * 0.55, (1.38 + ly) * 0.52, lz * 0.55),
+      new THREE.Vector3(lx, ly, lz),
+    ]);
+    const lGeo = new THREE.TubeGeometry(lc, 7, 0.082, 7, false);
+    g.add(new THREE.Mesh(lGeo, bark));
   }
 
-  const leafMat = pbrSurfaceMat('foliage', {
-    tint: leafTint,
-    normalScale: 1.6,
-    roughness: 0.78,
+  // Soft shaded inner foliage core (prevents hollow gaps while keeping silhouette organic)
+  const coreMat = pbrSurfaceMat('foliage', {
+    tint: new THREE.Color(leafTint).multiplyScalar(0.62).getHex(),
+    normalScale: 1.4,
+    roughness: 0.86,
   });
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), coreMat);
+  core.scale.set(1.18, 0.86, 1.15);
+  core.position.set(0, 2.22, 0);
+  g.add(core);
 
-  const clusters: [number, number, number, number][] = [
-    [0, 2.15, 0, 0.92],
-    [0.62, 1.88, 0.34, 0.66],
-    [-0.58, 1.92, -0.26, 0.7],
-    [0.24, 2.58, -0.32, 0.62],
-    [-0.28, 2.38, 0.42, 0.58],
-    [0.45, 2.25, -0.45, 0.54],
+  // 22 cupped botanical leaf-cluster cards with real serrated alpha cutouts & gentle wind sway
+  const cardMat = getFoliageCardMaterial(
+    'oak',
+    new THREE.Color(leafTint).multiplyScalar(1.32).getHex(),
+    0.048,
+  );
+
+  const canopyCenters: [number, number, number, number][] = [
+    [0, 2.52, 0, 1.25],
+    [0.68, 2.15, 0.34, 1.05],
+    [-0.65, 2.18, -0.28, 1.08],
+    [0.26, 2.68, -0.46, 0.98],
+    [-0.32, 2.55, 0.48, 0.96],
+    [0.52, 2.38, -0.52, 0.92],
+    [-0.55, 2.34, 0.42, 0.92],
+    [0.08, 1.98, 0.65, 0.88],
+    [-0.12, 2.02, -0.66, 0.88],
+    [0.72, 2.05, -0.15, 0.84],
+    [-0.72, 2.05, 0.14, 0.84],
   ];
-  clusters.forEach(([x, y, z, r], ci) => {
-    const geo = new THREE.SphereGeometry(r, 16, 12);
-    const p = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const vx = p.getX(i);
-      const vy = p.getY(i);
-      const vz = p.getZ(i);
-      const d =
-        1 +
-        0.14 * Math.sin(vx * 5 + ci) * Math.cos(vy * 5) +
-        0.1 * Math.sin(vz * 6 - ci);
-      p.setXYZ(i, vx * d, vy * d * 0.88, vz * d);
+
+  canopyCenters.forEach(([cx, cy, cz, cs], ci) => {
+    // Two crossed cupped leaf cards at each canopy lobe for lush 360-degree volume
+    for (let k = 0; k < 2; k++) {
+      const card = new THREE.Mesh(SHARED_LEAF_CARD_GEO, cardMat);
+      card.position.set(
+        cx + (k === 0 ? 0.04 : -0.04),
+        cy + (k === 0 ? 0.03 : -0.05),
+        cz,
+      );
+      card.rotation.set(
+        0.35 + ((ci + k) % 3) * 0.38,
+        ci * 0.95 + k * (Math.PI * 0.52),
+        ((ci % 2) - 0.5) * 0.45,
+      );
+      card.scale.setScalar(cs);
+      g.add(card);
     }
-    geo.computeVertexNormals();
-    const s = new THREE.Mesh(geo, leafMat);
-    s.position.set(x, y, z);
-    g.add(s);
   });
 
   g.scale.setScalar(scale);
@@ -747,30 +900,56 @@ export function createOakTree(scale = 1, leafTint = 0x5c9646): THREE.Group {
 }
 
 /**
- * Photorealistic weathered natural rock/boulder (high-segment displaced granite).
+ * Photorealistic fractured granite boulder with sharp geological cleavage planes,
+ * stratified rock ridges, and world-space upward moss/snow weathering.
  */
 export function createRock(scale = 1, tint = 0x9aa0a6): THREE.Group {
   const g = new THREE.Group();
-  const geo = new THREE.SphereGeometry(0.66, 20, 14);
+  // Icosahedron detail=2 gives natural geological triangular facets when ridged-displaced
+  const geo = new THREE.IcosahedronGeometry(0.68, 2);
   const p = geo.attributes.position as THREE.BufferAttribute;
+
+  // Deterministic fracture planes for crisp natural rock faces
+  const planes: [number, number, number, number][] = [
+    [0.62, 0.54, 0.56, 0.56],
+    [-0.72, 0.42, 0.54, 0.58],
+    [0.25, 0.68, -0.69, 0.54],
+    [-0.48, 0.58, -0.66, 0.57],
+    [0.82, 0.28, -0.49, 0.6],
+  ];
+
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const y = p.getY(i);
-    const z = p.getZ(i);
-    const n =
-      1 +
-      0.16 * Math.sin(x * 4.2 + z * 3.1) +
-      0.12 * Math.cos(y * 5.3 - x * 2.8) +
-      0.07 * Math.sin(z * 7.1 + y * 4.5);
-    p.setXYZ(i, x * 1.18 * n, Math.max(-0.28, y * 0.72 * n), z * n);
+    let x = p.getX(i);
+    let y = p.getY(i);
+    let z = p.getZ(i);
+
+    // Multi-frequency ridged geological noise
+    const r1 = 1 - Math.abs(Math.sin(x * 3.8 + z * 2.9));
+    const r2 = 1 - Math.abs(Math.cos(y * 5.2 - x * 3.4));
+    const strata = 0.05 * Math.sin(y * 12.0 + x * 2.1);
+    const disp = 0.86 + r1 * 0.22 + r2 * 0.14 + strata;
+
+    x *= 1.18 * disp;
+    y *= 0.76 * disp;
+    z *= 1.02 * disp;
+
+    // Softly shear along fracture planes for realistic angular granite facets
+    for (const [nx, ny, nz, d] of planes) {
+      const proj = x * nx + y * ny + z * nz;
+      if (proj > d) {
+        const push = (proj - d) * 0.55;
+        x -= nx * push;
+        y -= ny * push;
+        z -= nz * push;
+      }
+    }
+
+    p.setXYZ(i, x, Math.max(-0.26, y), z);
   }
   geo.computeVertexNormals();
 
-  const mesh = new THREE.Mesh(
-    geo,
-    pbrSurfaceMat('rock', { tint, normalScale: 1.5, roughness: 0.92 }),
-  );
-  mesh.position.y = 0.24;
+  const mesh = new THREE.Mesh(geo, getWeatheredRockMat(tint));
+  mesh.position.y = 0.23;
   g.add(mesh);
   g.scale.setScalar(scale);
   return g;

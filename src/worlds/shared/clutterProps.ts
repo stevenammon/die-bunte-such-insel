@@ -1,10 +1,110 @@
 import * as THREE from 'three';
+import { enhanceWeatheringMaterial } from '../../graphics/realisticShaders';
 import {
   clearcoatMat,
   glowMat,
   metalMat,
   pbrSurfaceMat,
 } from './materials';
+
+/**
+ * Generates a cleanly beveled box geometry (eliminates razor-sharp 90-degree CG edges)
+ * centered at the origin with exact width/height/depth dimensions.
+ */
+export function createBeveledBoxGeo(
+  w: number,
+  h: number,
+  d: number,
+  bevel = 0.025,
+): THREE.BufferGeometry {
+  const b = Math.min(bevel, w * 0.16, h * 0.16, d * 0.16);
+  const iw = Math.max(0.02, w - b * 2);
+  const ih = Math.max(0.02, h - b * 2);
+  const id = Math.max(0.02, d - b * 2);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-iw * 0.5, -ih * 0.5);
+  shape.lineTo(iw * 0.5, -ih * 0.5);
+  shape.lineTo(iw * 0.5, ih * 0.5);
+  shape.lineTo(-iw * 0.5, ih * 0.5);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: id,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -id * 0.5);
+  return geo;
+}
+
+function createFramedWoodenCrate(
+  w: number,
+  h: number,
+  d: number,
+  plankMat: THREE.Material,
+  frameMat: THREE.Material,
+): THREE.Group {
+  const crate = new THREE.Group();
+  const iron = metalMat(0x2d333b, 0.48);
+
+  // Recessed inner timber core
+  const core = new THREE.Mesh(
+    createBeveledBoxGeo(w * 0.92, h * 0.92, d * 0.92, 0.015),
+    plankMat,
+  );
+  crate.add(core);
+
+  // Outer perimeter beveled corner posts & top/bottom frame slats
+  const rail = Math.min(w, h, d) * 0.11;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(
+        createBeveledBoxGeo(rail, h, rail, 0.01),
+        frameMat,
+      );
+      post.position.set(sx * (w * 0.5 - rail * 0.45), 0, sz * (d * 0.5 - rail * 0.45));
+      crate.add(post);
+
+      // Corner iron stud brackets at top & bottom
+      for (const sy of [-1, 1]) {
+        const stud = new THREE.Mesh(
+          new THREE.BoxGeometry(rail * 1.12, rail * 0.72, rail * 1.12),
+          iron,
+        );
+        stud.position.set(
+          sx * (w * 0.5 - rail * 0.44),
+          sy * (h * 0.5 - rail * 0.44),
+          sz * (d * 0.5 - rail * 0.44),
+        );
+        crate.add(stud);
+      }
+    }
+  }
+
+  for (const sy of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const hBar = new THREE.Mesh(
+        createBeveledBoxGeo(w, rail, rail * 0.85, 0.01),
+        frameMat,
+      );
+      hBar.position.set(0, sy * (h * 0.5 - rail * 0.45), sz * (d * 0.5 - rail * 0.45));
+      crate.add(hBar);
+    }
+    for (const sx of [-1, 1]) {
+      const sideBar = new THREE.Mesh(
+        createBeveledBoxGeo(rail * 0.85, rail, d, 0.01),
+        frameMat,
+      );
+      sideBar.position.set(sx * (w * 0.5 - rail * 0.45), sy * (h * 0.5 - rail * 0.45), 0);
+      crate.add(sideBar);
+    }
+  }
+
+  return crate;
+}
 
 /**
  * Rich environmental storytelling & cover props for Wimmelbild density.
@@ -14,20 +114,21 @@ import {
 
 export function createWoodenCrateStack(scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const woodA = pbrSurfaceMat('wood', { tint: 0x9c744c, normalScale: 1.4 });
-  const woodB = pbrSurfaceMat('wood', { tint: 0x7c5838, normalScale: 1.45 });
+  const woodA = pbrSurfaceMat('wood', { tint: 0x9c744c, normalScale: 1.45 });
+  const woodB = pbrSurfaceMat('wood', { tint: 0x7c5838, normalScale: 1.5 });
+  const frameWood = pbrSurfaceMat('wood', { tint: 0x6a492d, normalScale: 1.5 });
 
-  const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.72, 0.85), woodA);
+  const c1 = createFramedWoodenCrate(0.85, 0.72, 0.85, woodA, frameWood);
   c1.position.set(0, 0.36, 0);
   g.add(c1);
 
-  const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.58, 0.66), woodB);
+  const c2 = createFramedWoodenCrate(0.66, 0.58, 0.66, woodB, frameWood);
   c2.position.set(0.68, 0.29, 0.26);
   c2.rotation.y = 0.35;
   g.add(c2);
 
-  const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 0.56), woodA);
-  c3.position.set(0.1, 0.96, 0.04);
+  const c3 = createFramedWoodenCrate(0.56, 0.52, 0.56, woodA, frameWood);
+  c3.position.set(0.1, 0.98, 0.04);
   c3.rotation.y = -0.25;
   g.add(c3);
 
@@ -200,32 +301,77 @@ export function createTreeStump(scale = 1): THREE.Group {
 
 export function createStoneWallSegment(length = 2.2, height = 0.88): THREE.Group {
   const g = new THREE.Group();
-  const stone = pbrSurfaceMat('stone', { tint: 0x9ea2a6, normalScale: 1.6, repeat: [3, 2] });
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(length, height, 0.46), stone);
+  const stone = pbrSurfaceMat('stone', {
+    tint: 0x9ea2a6,
+    normalScale: 1.7,
+    repeat: [3, 2],
+  }).clone();
+  enhanceWeatheringMaterial(stone, { mode: 'moss', strength: 0.42, color: 0x4b6a3a });
+
+  const wall = new THREE.Mesh(createBeveledBoxGeo(length, height, 0.46, 0.03), stone);
   wall.position.y = height * 0.5;
   g.add(wall);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(length + 0.1, 0.1, 0.54), stone);
-  cap.position.y = height + 0.04;
-  g.add(cap);
+
+  // Individually segmented beveled coping stones along the top
+  const blocks = Math.max(3, Math.round(length / 0.56));
+  const blockLen = (length + 0.08) / blocks;
+  for (let i = 0; i < blocks; i++) {
+    const cap = new THREE.Mesh(
+      createBeveledBoxGeo(blockLen - 0.025, 0.11, 0.54, 0.022),
+      stone,
+    );
+    cap.position.set(
+      -(length + 0.08) * 0.5 + blockLen * (i + 0.5),
+      height + 0.045,
+      0,
+    );
+    g.add(cap);
+  }
   return g;
 }
 
 export function createMedievalCart(scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const wood = pbrSurfaceMat('wood', { tint: 0x7c5636, normalScale: 1.45 });
-  const sackMat = pbrSurfaceMat('fabric', { tint: 0xd4c29a, normalScale: 1.3 });
+  const wood = pbrSurfaceMat('wood', { tint: 0x7c5636, normalScale: 1.5 });
+  const iron = metalMat(0x2f353d, 0.44);
+  const sackMat = pbrSurfaceMat('fabric', { tint: 0xd4c29a, normalScale: 1.35 });
 
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.36, 1.55), wood);
-  bed.position.y = 0.54;
-  g.add(bed);
+  // Open-top wooden wagon bed with beveled side planks
+  const floor = new THREE.Mesh(createBeveledBoxGeo(1.15, 0.09, 1.55, 0.015), wood);
+  floor.position.y = 0.4;
+  g.add(floor);
+  for (const sx of [-0.54, 0.54]) {
+    const side = new THREE.Mesh(createBeveledBoxGeo(0.07, 0.34, 1.55, 0.014), wood);
+    side.position.set(sx, 0.58, 0);
+    g.add(side);
+  }
+  for (const sz of [-0.74, 0.74]) {
+    const end = new THREE.Mesh(createBeveledBoxGeo(1.14, 0.32, 0.07, 0.014), wood);
+    end.position.set(0, 0.57, sz);
+    g.add(end);
+  }
 
+  // Spoked wooden wagon wheels with forged iron tire rims
   for (const s of [-1, 1]) {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.09, 16), wood);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(s * 0.65, 0.36, 0);
-    g.add(wheel);
+    const wheelGroup = new THREE.Group();
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.036, 10, 22), wood);
+    rim.rotation.y = Math.PI / 2;
+    wheelGroup.add(rim);
+    const ironRim = new THREE.Mesh(new THREE.TorusGeometry(0.376, 0.014, 8, 22), iron);
+    ironRim.rotation.y = Math.PI / 2;
+    wheelGroup.add(ironRim);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.12, 12), iron);
+    hub.rotation.z = Math.PI / 2;
+    wheelGroup.add(hub);
+    for (let sp = 0; sp < 4; sp++) {
+      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.68, 6), wood);
+      spoke.rotation.x = (sp * Math.PI) / 4;
+      wheelGroup.add(spoke);
+    }
+    wheelGroup.position.set(s * 0.65, 0.37, 0);
+    g.add(wheelGroup);
 
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.95, 8), wood);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.042, 0.95, 8), wood);
     handle.rotation.x = Math.PI / 2;
     handle.position.set(s * 0.38, 0.42, 1.12);
     g.add(handle);
@@ -233,9 +379,9 @@ export function createMedievalCart(scale = 1): THREE.Group {
 
   // Grain sacks piled inside the cart
   for (const [sx, sy, sz] of [
-    [-0.22, 0.84, -0.25],
-    [0.24, 0.84, -0.1],
-    [0, 0.88, 0.32],
+    [-0.22, 0.68, -0.25],
+    [0.24, 0.68, -0.1],
+    [0, 0.74, 0.32],
   ] as [number, number, number][]) {
     const sack = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), sackMat);
     sack.scale.set(1.0, 0.78, 1.15);
@@ -261,16 +407,23 @@ export function createHaystack(scale = 1): THREE.Group {
 
 export function createSpaceCargoPod(scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const alloy = metalMat(0xc4ccd6, 0.3);
-  const stripe = clearcoatMat(0xd49a24, 0.25, 0.35);
+  const alloy = metalMat(0xc4ccd6, 0.28);
+  const darkFrame = metalMat(0x3a4350, 0.38);
+  const stripe = clearcoatMat(0xd49a24, 0.24, 0.38);
 
-  const box = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.82, 0.92), alloy);
+  const box = new THREE.Mesh(createBeveledBoxGeo(1.38, 0.82, 0.92, 0.06), alloy);
   box.position.y = 0.44;
   g.add(box);
-  const band = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.16, 0.95), stripe);
+  const band = new THREE.Mesh(createBeveledBoxGeo(1.42, 0.16, 0.96, 0.02), stripe);
   band.position.y = 0.56;
   g.add(band);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), glowMat(0x4ade80, 1.5));
+  // Protective skid rails beneath cargo pod
+  for (const sz of [-0.34, 0.34]) {
+    const skid = new THREE.Mesh(createBeveledBoxGeo(1.32, 0.07, 0.1, 0.015), darkFrame);
+    skid.position.set(0, 0.04, sz);
+    g.add(skid);
+  }
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), glowMat(0x4ade80, 1.5));
   beacon.position.set(0.55, 0.9, 0.35);
   g.add(beacon);
 

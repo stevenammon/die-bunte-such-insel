@@ -49,47 +49,107 @@ export function buildSunnyFarmWorld(): BuiltWorld {
   });
   b.addGround(terrain);
 
-  // Classic Red Wooden Farmhouse Barn + Galvanized Grain Silo
+  // Classic Red Wooden Farmhouse Barn + Galvanized Grain Silo (Beveled Gambrel Roof!)
   const barn = new THREE.Group();
-  const redWood = pbrSurfaceMat('wood', { tint: 0xb83028, normalScale: 1.4, repeat: [3, 2] });
-  const trimWhite = clearcoatMat(0xf8fafc, 0.32, 0.05);
-  const roofMat = pbrSurfaceMat('stone', { tint: 0x4b5563, normalScale: 1.4 });
-  const siloMetal = metalMat(0xc8d2dc, 0.28);
+  const redWood = pbrSurfaceMat('wood', { tint: 0xb83028, normalScale: 1.5, repeat: [3, 2] });
+  const trimWhite = clearcoatMat(0xf4f6f8, 0.34, 0.05);
+  const roofMat = pbrSurfaceMat('stone', { tint: 0x454e59, normalScale: 1.55, repeat: [3, 2] });
+  const siloMetal = metalMat(0xc8d2dc, 0.26);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.0, 2.5), redWood);
-  body.position.y = 1.0;
-  barn.add(body);
+  // Gambrel barn wall silhouette extruded cleanly
+  const barnShape = new THREE.Shape();
+  barnShape.moveTo(-1.6, 0);
+  barnShape.lineTo(1.6, 0);
+  barnShape.lineTo(1.6, 1.85);
+  barnShape.lineTo(1.18, 2.75);
+  barnShape.lineTo(0, 3.22);
+  barnShape.lineTo(-1.18, 2.75);
+  barnShape.lineTo(-1.6, 1.85);
+  barnShape.closePath();
 
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.45, 1.45, 4), roofMat);
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(1.15, 1, 0.95);
-  roof.position.y = 2.68;
-  barn.add(roof);
+  const barnGeo = new THREE.ExtrudeGeometry(barnShape, {
+    depth: 2.45,
+    bevelEnabled: true,
+    bevelThickness: 0.04,
+    bevelSize: 0.03,
+    bevelSegments: 2,
+  });
+  barnGeo.translate(0, 0, -1.225);
+  barn.add(new THREE.Mesh(barnGeo, redWood));
 
-  // Iconic white X-braced barn doors
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.32, 0.08), redWood);
-  door.position.set(0, 0.66, 1.26);
+  // Overhanging gambrel slate roof panels
+  const roofPlanes: [number, number, number, number][] = [
+    [-1.44, 2.34, 1.1, 1.12],
+    [1.44, 2.34, 1.1, -1.12],
+    [-0.62, 3.04, 1.32, 0.42],
+    [0.62, 3.04, 1.32, -0.42],
+  ];
+  for (const [rx, ry, rw, rz] of roofPlanes) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.1, 2.78), roofMat);
+    slab.position.set(rx, ry, 0);
+    slab.rotation.z = rz;
+    barn.add(slab);
+  }
+
+  // White timber corner trim beams & gable fascia
+  for (const sx of [-1.59, 1.59]) {
+    for (const sz of [-1.24, 1.24]) {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.88, 0.11), trimWhite);
+      trim.position.set(sx, 0.94, sz);
+      barn.add(trim);
+    }
+  }
+
+  // Roof ridge ventilation cupola
+  const cupola = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.56), trimWhite);
+  cupola.position.set(0, 3.42, 0);
+  barn.add(cupola);
+  const cupolaRoof = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.34, 4), roofMat);
+  cupolaRoof.rotation.y = Math.PI / 4;
+  cupolaRoof.position.set(0, 3.82, 0);
+  barn.add(cupolaRoof);
+
+  // Overhanging wooden hayloft hoist beam
+  const hoist = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.68), trimWhite);
+  hoist.position.set(0, 2.94, 1.48);
+  barn.add(hoist);
+
+  // Iconic white X-braced sliding barn doors with frame
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.26, 1.46, 0.08), trimWhite);
+  doorFrame.position.set(0, 0.73, 1.25);
+  barn.add(doorFrame);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.34, 0.1), redWood);
+  door.position.set(0, 0.71, 1.26);
   barn.add(door);
   for (const ang of [0.68, -0.68]) {
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.4, 0.1), trimWhite);
-    brace.position.set(0, 0.66, 1.27);
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.085, 1.42, 0.12), trimWhite);
+    brace.position.set(0, 0.71, 1.27);
     brace.rotation.z = ang;
     barn.add(brace);
   }
-  const loftWin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.1), glowMat(0xffe08a, 1.35));
-  loftWin.position.set(0, 1.62, 1.26);
+  const loftFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 0.09), trimWhite);
+  loftFrame.position.set(0, 2.1, 1.25);
+  barn.add(loftFrame);
+  const loftWin = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.48, 0.11), glowMat(0xffe08a, 1.35));
+  loftWin.position.set(0, 2.1, 1.26);
   barn.add(loftWin);
 
   const barnLight = new THREE.PointLight(0xffd27d, 2.2, 7.5, 2);
-  barnLight.position.set(0, 1.6, 1.9);
+  barnLight.position.set(0, 2.0, 1.9);
   barn.add(barnLight);
 
-  // Silo standing beside the barn
-  const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 3.1, 18), siloMetal);
+  // Galvanized Silo with horizontal rib rings standing beside the barn
+  const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 3.1, 20), siloMetal);
   silo.position.set(2.25, 1.55, -0.2);
   barn.add(silo);
+  for (const ry of [0.6, 1.35, 2.1, 2.85]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.71, 0.022, 8, 22), siloMetal);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(2.25, ry, -0.2);
+    barn.add(ring);
+  }
   const siloCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.69, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.SphereGeometry(0.69, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
     siloMetal,
   );
   siloCap.position.set(2.25, 3.1, -0.2);

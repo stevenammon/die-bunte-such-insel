@@ -6,113 +6,179 @@ import {
   metalMat,
   pbrSurfaceMat,
   plushMat,
-  toyMat,
 } from '../../worlds/shared/materials';
 import type { ObjectBuilderMap } from './islandObjects';
-import { createCuteEye } from './parts';
+import { createCuteEye, createOrganicLoftGeometry } from './parts';
 
 export const DINO_OBJECT_BUILDERS: ObjectBuilderMap = {
+  /** Sculpted organic T-Rex with continuous lofted tail-torso-neck-snout & ivory teeth */
   trex: () => {
     const g = new THREE.Group();
-    const skin = toyMat(0x2e8b46, { roughness: 0.56, surface: 'bark', normalScale: 0.25 });
-    const belly = toyMat(0xcce29e, { roughness: 0.65 });
-    const ridge = clearcoatMat(0xd97706, 0.35, 0.06);
+    const skin = pbrSurfaceMat('rock', { tint: 0x357a42, roughness: 0.64, normalScale: 0.95 });
+    const belly = pbrSurfaceMat('sand', { tint: 0xc2d496, roughness: 0.78, normalScale: 0.5 });
+    const ridge = clearcoatMat(0xc46b1a, 0.34, 0.08);
+    const toothMat = clearcoatMat(0xf8f5eb, 0.18, 0.04);
 
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 14), skin);
-    torso.scale.set(0.92, 1.15, 1.15);
-    torso.position.set(0, 0.42, 0);
-    g.add(torso);
+    // Seamless muscular T-Rex body: tail tip -> hips -> chest -> curved neck -> skull -> snout
+    const bodyGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.24, -0.82], rx: 0.02, ry: 0.02 },
+        { pos: [0, 0.3, -0.52], rx: 0.085, ry: 0.1 },
+        { pos: [0, 0.38, -0.22], rx: 0.16, ry: 0.19 },
+        { pos: [0, 0.44, 0.0], rx: 0.22, ry: 0.24 },
+        { pos: [0, 0.52, 0.18], rx: 0.18, ry: 0.2 },
+        { pos: [0, 0.66, 0.24], rx: 0.125, ry: 0.14 },
+        { pos: [0, 0.78, 0.3], rx: 0.145, ry: 0.15 },
+        { pos: [0, 0.77, 0.49], rx: 0.11, ry: 0.105 },
+        { pos: [0, 0.75, 0.61], rx: 0.06, ry: 0.065 },
+      ],
+      18,
+      34,
+    );
+    g.add(new THREE.Mesh(bodyGeo, skin));
 
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), belly);
-    chest.scale.set(0.85, 1.0, 0.72);
-    chest.position.set(0, 0.38, 0.14);
-    g.add(chest);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.38), skin);
-    head.position.set(0, 0.74, 0.18);
-    g.add(head);
-
-    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.2), skin);
-    snout.position.set(0, 0.71, 0.42);
-    g.add(snout);
+    // Sculpted lower jaw & tiny visible ivory teeth
+    const jawGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.67, 0.28], rx: 0.11, ry: 0.055 },
+        { pos: [0, 0.64, 0.44], rx: 0.085, ry: 0.045 },
+        { pos: [0, 0.65, 0.57], rx: 0.05, ry: 0.032 },
+      ],
+      12,
+      14,
+    );
+    g.add(new THREE.Mesh(jawGeo, belly));
 
     for (const sx of [-1, 1]) {
-      const eye = createCuteEye(0.044);
-      eye.position.set(sx * 0.125, 0.78, 0.3);
+      for (let ti = 0; ti < 3; ti++) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.042, 6), toothMat);
+        tooth.rotation.x = Math.PI;
+        tooth.position.set(sx * 0.065, 0.695, 0.42 + ti * 0.052);
+        g.add(tooth);
+      }
+
+      const eye = createCuteEye(0.042);
+      eye.position.set(sx * 0.122, 0.82, 0.36);
       g.add(eye);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.3, 12), skin);
-      leg.position.set(sx * 0.13, 0.15, -0.02);
-      g.add(leg);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.14, 8), skin);
-      arm.rotation.x = Math.PI / 3;
-      arm.position.set(sx * 0.18, 0.48, 0.2);
+
+      // Muscular bent hind leg (thigh + shin + 3-toed foot)
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.16, 8, 12), skin);
+      thigh.position.set(sx * 0.17, 0.32, -0.04);
+      thigh.rotation.x = -0.35;
+      g.add(thigh);
+
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.16, 8, 10), skin);
+      shin.position.set(sx * 0.17, 0.14, -0.06);
+      shin.rotation.x = 0.22;
+      g.add(shin);
+
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), skin);
+      foot.scale.set(0.95, 0.42, 1.45);
+      foot.position.set(sx * 0.17, 0.035, 0.01);
+      g.add(foot);
+
+      // Tiny curved T-Rex forelimb
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.12, 6, 8), skin);
+      arm.rotation.x = Math.PI * 0.38;
+      arm.position.set(sx * 0.16, 0.48, 0.22);
       g.add(arm);
     }
 
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.56, 12), skin);
-    tail.rotation.x = -Math.PI / 2.2;
-    tail.position.set(0, 0.34, -0.44);
-    g.add(tail);
-
-    for (let i = 0; i < 4; i++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.11, 6), ridge);
-      spike.position.set(0, 0.72 - i * 0.11, -0.05 - i * 0.13);
-      spike.rotation.x = -0.35;
+    // Organic sculpted dorsal ridge plates running down neck & spine
+    for (let i = 0; i < 6; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.1, 8), ridge);
+      spike.scale.set(0.55, 1.0, 1.4);
+      spike.position.set(0, 0.74 - i * 0.075, 0.16 - i * 0.14);
+      spike.rotation.x = -0.42;
       g.add(spike);
     }
     return g;
   },
 
+  /** Sculpted organic Triceratops with curved brow horns, scalloped crest & seamless body */
   triceratops: () => {
     const g = new THREE.Group();
-    const skin = toyMat(0x2563eb, { roughness: 0.55, surface: 'bark', normalScale: 0.22 });
-    const frillMat = clearcoatMat(0x60a5fa, 0.34, 0.08);
-    const hornMat = clearcoatMat(0xfef3c7, 0.25, 0.05);
+    const skin = pbrSurfaceMat('rock', { tint: 0x2c5e9e, roughness: 0.66, normalScale: 0.9 });
+    const frillMat = clearcoatMat(0x4c82c4, 0.38, 0.08);
+    const hornMat = clearcoatMat(0xf5ead2, 0.24, 0.05);
 
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 14), skin);
-    body.scale.set(1.0, 0.88, 1.38);
-    body.position.set(0, 0.36, -0.04);
-    g.add(body);
+    const bodyGeo = createOrganicLoftGeometry(
+      [
+        { pos: [0, 0.26, -0.72], rx: 0.02, ry: 0.02 },
+        { pos: [0, 0.31, -0.46], rx: 0.1, ry: 0.11 },
+        { pos: [0, 0.37, -0.22], rx: 0.22, ry: 0.21 },
+        { pos: [0, 0.4, 0.04], rx: 0.25, ry: 0.23 },
+        { pos: [0, 0.42, 0.26], rx: 0.18, ry: 0.18 },
+        { pos: [0, 0.45, 0.42], rx: 0.16, ry: 0.15 },
+        { pos: [0, 0.41, 0.62], rx: 0.085, ry: 0.08 },
+      ],
+      18,
+      30,
+    );
+    g.add(new THREE.Mesh(bodyGeo, skin));
 
-    const frill = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.08, 18), frillMat);
-    frill.rotation.x = Math.PI / 2.5;
-    frill.position.set(0, 0.54, 0.26);
+    // Sculpted domed bony neck frill with scalloped hornlets around its rim
+    const frill = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.075, 22), frillMat);
+    frill.scale.set(1.08, 1, 0.92);
+    frill.rotation.x = Math.PI * 0.4;
+    frill.position.set(0, 0.56, 0.28);
     g.add(frill);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), skin);
-    head.scale.set(0.95, 0.85, 1.25);
-    head.position.set(0, 0.44, 0.4);
-    g.add(head);
+    for (let i = -3; i <= 3; i++) {
+      const ang = i * 0.4;
+      const stud = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.068, 6), hornMat);
+      stud.position.set(
+        Math.sin(ang) * 0.32,
+        0.56 + Math.cos(ang) * 0.28,
+        0.28 - Math.cos(ang) * 0.08,
+      );
+      stud.rotation.z = -ang;
+      g.add(stud);
+    }
 
-    // 3 iconic horns
+    // Curved brow horns via CatmullRomCurve3 TubeGeometry
     for (const sx of [-1, 1]) {
-      const h = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.24, 8), hornMat);
-      h.rotation.x = Math.PI / 2.4;
-      h.position.set(sx * 0.11, 0.56, 0.52);
-      g.add(h);
-      const eye = createCuteEye(0.04);
-      eye.position.set(sx * 0.16, 0.46, 0.46);
+      const hornCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sx * 0.11, 0.54, 0.42),
+        new THREE.Vector3(sx * 0.13, 0.61, 0.55),
+        new THREE.Vector3(sx * 0.11, 0.65, 0.69),
+      ]);
+      const hGeo = new THREE.TubeGeometry(hornCurve, 10, 0.032, 8, false);
+      const hp = hGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < hp.count; i++) {
+        const z = hp.getZ(i);
+        const t = Math.max(0, Math.min(1, (z - 0.42) / 0.27));
+        const c = hornCurve.getPoint(t);
+        const taper = 1 - t * 0.85;
+        hp.setXYZ(
+          i,
+          c.x + (hp.getX(i) - c.x) * taper,
+          c.y + (hp.getY(i) - c.y) * taper,
+          z,
+        );
+      }
+      hGeo.computeVertexNormals();
+      g.add(new THREE.Mesh(hGeo, hornMat));
+
+      const eye = createCuteEye(0.038);
+      eye.position.set(sx * 0.145, 0.48, 0.48);
       g.add(eye);
     }
-    const noseHorn = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 8), hornMat);
-    noseHorn.rotation.x = Math.PI / 3;
-    noseHorn.position.set(0, 0.49, 0.62);
+    const noseHorn = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.15, 10), hornMat);
+    noseHorn.rotation.x = Math.PI * 0.28;
+    noseHorn.position.set(0, 0.5, 0.61);
     g.add(noseHorn);
 
     for (const [lx, lz] of [
-      [-0.16, 0.16],
-      [0.16, 0.16],
-      [-0.16, -0.22],
-      [0.16, -0.22],
+      [-0.17, 0.14],
+      [0.17, 0.14],
+      [-0.17, -0.22],
+      [0.17, -0.22],
     ]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.08, 0.24, 10), skin);
-      leg.position.set(lx, 0.12, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.18, 6, 10), skin);
+      leg.position.set(lx, 0.16, lz);
       g.add(leg);
     }
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 10), skin);
-    tail.rotation.x = -Math.PI / 2;
-    tail.position.set(0, 0.3, -0.52);
-    g.add(tail);
     return g;
   },
 

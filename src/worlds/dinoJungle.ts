@@ -54,23 +54,46 @@ export function buildDinoJungleWorld(): BuiltWorld {
   pool.position.set(poolX, poolY + 0.03, poolZ);
   b.addGround(pool);
 
-  // Dramatic smoking prehistoric Volcano with glowing magma crater & side ruby ledge!
+  // Dramatic smoking prehistoric Volcano with ridged basalt flanks & curved magma river!
   const volcano = new THREE.Group();
-  const basalt = pbrSurfaceMat('stone', { tint: 0x4b4644, normalScale: 1.7, repeat: [4, 4] });
-  const lavaMat = glowMat(0xff5a1f, 2.1);
+  const basalt = pbrSurfaceMat('rock', { tint: 0x4b4644, normalScale: 1.8, repeat: [4, 4] });
+  const lavaMat = glowMat(0xff5a1f, 2.2);
 
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 2.8, 3.6, 18), basalt);
-  cone.position.y = 1.8;
+  const coneGeo = new THREE.CylinderGeometry(0.92, 2.85, 3.65, 28, 10);
+  const vp = coneGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < vp.count; i++) {
+    const x = vp.getX(i);
+    const y = vp.getY(i);
+    const z = vp.getZ(i);
+    const ang = Math.atan2(z, x);
+    const t = Math.max(0, Math.min(1, (y + 1.825) / 3.65)); // 0 bottom .. 1 rim
+    // Volcanic gullies & jagged caldera rim
+    const ridge = 1 + 0.12 * Math.sin(ang * 7 + t * 2.5) * (1 - t * 0.35) + 0.06 * Math.cos(ang * 13);
+    const flare = 1 + Math.pow(1 - t, 2.2) * 0.14;
+    const rimJagged = t > 0.92 ? Math.sin(ang * 5) * 0.14 : 0;
+    vp.setXYZ(i, x * ridge * flare, y + rimJagged, z * ridge * flare);
+  }
+  coneGeo.computeVertexNormals();
+  const cone = new THREE.Mesh(coneGeo, basalt);
+  cone.position.y = 1.82;
   volcano.add(cone);
 
-  const crater = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.65, 0.16, 16), lavaMat);
-  crater.position.y = 3.55;
+  const crater = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.65, 0.18, 18), lavaMat);
+  crater.position.y = 3.52;
   volcano.add(crater);
 
-  // Lava rivulet trickling down the front slope
-  const lavaStream = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.14), lavaMat);
-  lavaStream.position.set(0.2, 2.4, 1.45);
-  lavaStream.rotation.x = -0.44;
+  // Winding glowing magma rivulet trickling down the rocky front flank
+  const lavaCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.18, 3.48, 0.85),
+    new THREE.Vector3(0.32, 2.75, 1.38),
+    new THREE.Vector3(0.08, 1.95, 1.85),
+    new THREE.Vector3(0.28, 1.15, 2.28),
+    new THREE.Vector3(0.14, 0.35, 2.72),
+  ]);
+  const lavaStream = new THREE.Mesh(
+    new THREE.TubeGeometry(lavaCurve, 18, 0.13, 8, false),
+    lavaMat,
+  );
   volcano.add(lavaStream);
 
   // Warm orange volcanic glow PointLight
