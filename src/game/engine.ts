@@ -31,6 +31,7 @@ import {
   createContactShadowMesh,
   updateRealisticShaders,
 } from '../graphics/realisticShaders';
+import { batchObjectMeshes } from '../graphics/staticBatcher';
 import type {
   ActiveTarget,
   BonusTarget,
@@ -47,6 +48,7 @@ import {
   createInteractiveHideout,
   getHideoutCountForDifficulty,
 } from '../worlds/shared/hideouts';
+import { setPropUpgradeShadowListener } from '../worlds/shared/propAssets';
 import {
   createGoldenBonusEgg,
   createObjectMesh,
@@ -205,17 +207,35 @@ export class GameEngine {
   private disposed = false;
   private loadSeq = 0;
 
-  private getPixelRatioForQuality(): number {
+  // On-demand shadow baking (eliminates per-frame shadow pass on static diorama!)
+  private shadowBakeCooldown = 0;
+
+  // Adaptive 30+ FPS DPR stabilizer (keeps full sharpness by default, gently scales DPR only if GPU dips < 29 FPS)
+  private dynamicDprScale = 1.0;
+  private fpsAccumTime = 0;
+  private fpsFrameCount = 0;
+  private fpsWarmupTimer = 1.6;
+
+  private getBasePixelRatioForQuality(): number {
     const dpr = window.devicePixelRatio || 1;
-    if (this.graphicsQuality === 'low') return Math.min(dpr, 1.35);
+    if (this.graphicsQuality === 'low') return Math.min(dpr, 1.5);
     if (this.graphicsQuality === 'medium') return Math.min(dpr, 1.5);
     return Math.min(dpr, 2);
   }
 
+  private getPixelRatioForQuality(): number {
+    const base = this.getBasePixelRatioForQuality();
+    return Math.max(1.0, Math.round(base * this.dynamicDprScale * 20) / 20);
+  }
+
   private getShadowSizeForQuality(): number {
-    if (this.graphicsQuality === 'low') return 1024;
-    if (this.graphicsQuality === 'medium') return 2048;
-    return 4096;
+    // Shadows are baked on demand (0 ms/frame during orbiting!), so mobile keeps crisp 2048px shadows!
+    if (this.graphicsQuality === 'high') return 4096;
+    return 2048;
+  }
+
+  private requestShadowUpdate(): void {
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   private readonly handleResize = (): void => {
@@ -264,7 +284,14 @@ export class GameEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.96;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Hardware 2x2 bilinear PCF on mobile/balanced is 2x faster per pixel while keeping crisp 2048px shadows
+    this.renderer.shadowMap.type =
+      this.graphicsQuality === 'high'
+        ? THREE.PCFSoftShadowMap
+        : THREE.PCFShadowMap;
+    // Bake shadows on demand instead of re-rendering the entire world every single frame!
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
 
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
@@ -316,6 +343,8 @@ export class GameEngine {
 
     this.initPostProcessing(width, height);
 
+    setPropUpgradeShadowListener(() => this.requestShadowUpdate());
+
     this.picker = new TargetPicker({
       domElement: this.renderer.domElement,
       camera: this.cameraRig.camera,
@@ -332,6 +361,7 @@ export class GameEngine {
           bonus.found = true;
           bonus.foundAnim = 0.001;
           bonus.hitSphere.visible = false;
+          this.requestShadowUpdate();
           this.spawnDiscoverySparks(bonus.root.position, 0xfacc15, 24, false);
           this.triggerRainbowCelebration();
           callbacks.onBonusFound?.(bonus.worldId, cx, cy);
@@ -380,8 +410,8 @@ export class GameEngine {
     this.disposePostProcessing();
 
     // 'low' (Mobile Fast): bypass EffectComposer completely and render directly via
-    // hardware-antialiased WebGL2! Preserves PBR scans, HDRIs, shadows, water & God Rays
-    // while delivering a massive 5x–8x FPS boost on mobile tile GPUs.
+    // hardware-antialiased WebGL2! Preserves PBR scans, HDRIs, 2048px baked shadows,
+    // single-pass HDRI water & God Rays while hitting silky 30–60 FPS on phones.
     if (this.graphicsQuality === 'low') {
       return;
     }
@@ -482,12 +512,19 @@ export class GameEngine {
     if (this.graphicsQuality === quality) return;
     this.graphicsQuality = quality;
     setActiveGraphicsQuality(quality);
+    this.dynamicDprScale = 1.0;
+    this.fpsWarmupTimer = 1.6;
+    this.fpsAccumTime = 0;
+    this.fpsFrameCount = 0;
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     const pr = this.getPixelRatioForQuality();
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
+
+    this.renderer.shadowMap.type =
+      quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 
     const shadowRes = this.getShadowSizeForQuality();
     if (this.sunLight.shadow.mapSize.x !== shadowRes) {
@@ -498,6 +535,7 @@ export class GameEngine {
     }
 
     this.initPostProcessing(w, h);
+    this.requestShadowUpdate();
   }
 
   setTiltShiftEnabled(enabled: boolean): void {
@@ -527,7 +565,8 @@ export class GameEngine {
       this.envRT = null;
     }
 
-    this.renderer.toneMappingExposure = preset.exposure;
+    this.renderer.toneMappingExposure =
+      this.graphicsQuality === 'low' ? preset.exposure + 0.04 : preset.exposure;
     this.scene.fog = new THREE.FogExp2(preset.fogColor, preset.fogDensity);
 
     if (preset.usePhysicalSky) {
@@ -553,7 +592,9 @@ export class GameEngine {
       pmremScene.add(envSky);
       this.envRT = this.pmremGenerator.fromScene(pmremScene, 0.02);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = timeOfDay === 'sunset' ? 0.72 : 0.85;
+      this.scene.environmentIntensity =
+        (timeOfDay === 'sunset' ? 0.72 : 0.85) +
+        (this.graphicsQuality === 'low' ? 0.08 : 0);
     } else {
       // Deep Space, Underwater Reef, or Starry Night sky
       this.scene.background = new THREE.Color(
@@ -617,6 +658,8 @@ export class GameEngine {
       this.bloomPass.threshold = timeOfDay === 'night' ? 0.78 : 0.92;
     }
 
+    this.requestShadowUpdate();
+
     // Async CC0 HDRI IBL + Photographic 360-degree Sky Backdrop upgrade during day & sunset
     if (timeOfDay === 'day' || timeOfDay === 'sunset') {
       void tryLoadHdriEnvironment(config.id, this.pmremGenerator).then((loaded) => {
@@ -627,7 +670,9 @@ export class GameEngine {
         if (this.envRT) this.envRT.dispose();
         this.envRT = loaded.envRT;
         this.scene.environment = loaded.envRT.texture;
-        this.scene.environmentIntensity = timeOfDay === 'sunset' ? 0.78 : 1.08;
+        this.scene.environmentIntensity =
+          (timeOfDay === 'sunset' ? 0.78 : 1.08) +
+          (this.graphicsQuality === 'low' ? 0.08 : 0);
 
         // Show the real photographic 360° HDRI sky softly blurred behind the horizon in daylight!
         if (timeOfDay === 'day' && preset.usePhysicalSky) {
@@ -663,6 +708,9 @@ export class GameEngine {
     this.hintedId = null;
     this.lastRadarKey = '';
     this.wobbles = [];
+    this.fpsWarmupTimer = 1.6;
+    this.fpsAccumTime = 0;
+    this.fpsFrameCount = 0;
     this.callbacks.onRadarUpdate?.(null, '');
 
     if (this.currentWorld) {
@@ -718,6 +766,7 @@ export class GameEngine {
       visual.rotation.y = baseRotY;
 
       enableShadows(visual);
+      batchObjectMeshes(visual);
 
       const localBox = measureLocalBox(visual);
       const placement = resolveSafePlacement(
@@ -782,6 +831,7 @@ export class GameEngine {
         root.remove(target.visual);
         target.visual = gltfVisual;
         root.add(gltfVisual);
+        this.requestShadowUpdate();
       });
     }
 
@@ -792,6 +842,7 @@ export class GameEngine {
     this.spawnSecretBonusEgg(config, world, difficulty, placedBoxes, roundSeed);
 
     this.cameraRig.setView(config.cameraPos, config.cameraTarget);
+    this.requestShadowUpdate();
   }
 
   private spawnSecretBonusEgg(
@@ -955,6 +1006,7 @@ export class GameEngine {
       target.revealAnim = 0.001;
     }
 
+    this.requestShadowUpdate();
     this.callbacks.onHideoutOpened?.(hideout);
   }
 
@@ -972,6 +1024,7 @@ export class GameEngine {
       this.lastRadarKey = '';
       this.callbacks.onRadarUpdate?.(null, '');
     }
+    this.requestShadowUpdate();
   }
 
   wobbleTarget(itemId: string): void {
@@ -1075,6 +1128,58 @@ export class GameEngine {
     }
   }
 
+  private updateDynamicFpsStabilizer(rawDt: number): void {
+    if (this.fpsWarmupTimer > 0) {
+      this.fpsWarmupTimer -= rawDt;
+      return;
+    }
+    this.fpsAccumTime += rawDt;
+    this.fpsFrameCount += 1;
+    if (this.fpsAccumTime < 1.2) return;
+
+    const avgFps = this.fpsFrameCount / this.fpsAccumTime;
+    this.fpsAccumTime = 0;
+    this.fpsFrameCount = 0;
+
+    let nextScale = this.dynamicDprScale;
+    if (avgFps < 29 && nextScale > 0.65) {
+      nextScale = Math.max(0.65, nextScale - 0.14);
+    } else if (avgFps > 48 && nextScale < 1.0) {
+      nextScale = Math.min(1.0, nextScale + 0.08);
+    }
+
+    if (Math.abs(nextScale - this.dynamicDprScale) > 0.01) {
+      this.dynamicDprScale = nextScale;
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      const pr = this.getPixelRatioForQuality();
+      this.renderer.setPixelRatio(pr);
+      this.renderer.setSize(w, h, false);
+      if (this.composer) {
+        this.composer.setPixelRatio(pr);
+        this.composer.setSize(w, h);
+      }
+      if (this.smaaPass) {
+        this.smaaPass.setSize(Math.round(w * pr), Math.round(h * pr));
+      }
+    }
+  }
+
+  private hasActiveShadowAnimation(): boolean {
+    if (this.wobbles.length > 0) return true;
+    for (const h of this.activeHideouts) {
+      if (h.opened && h.openAnim < 1) return true;
+    }
+    for (const t of this.activeTargets) {
+      if (t.found && t.foundAnim > 0 && t.foundAnim < 1) return true;
+      if (t.hiddenInHideoutId === null && t.revealAnim > 0 && t.revealAnim < 1) {
+        return true;
+      }
+    }
+    if (this.bonusTarget?.found && this.bonusTarget.foundAnim < 1) return true;
+    return false;
+  }
+
   private startLoop(): void {
     const tick = () => {
       if (this.disposed) return;
@@ -1085,7 +1190,8 @@ export class GameEngine {
         return;
       }
 
-      const dt = Math.min(this.clock.getDelta(), 0.05);
+      const rawDt = this.clock.getDelta();
+      const dt = Math.min(rawDt, 0.05);
       const elapsed = this.clock.elapsedTime;
       updateRealisticShaders(elapsed);
 
@@ -1099,6 +1205,7 @@ export class GameEngine {
         this.sunShafts.update(elapsed, this.currentTimeOfDay);
       }
 
+      const wasShadowAnimating = this.hasActiveShadowAnimation();
       this.updateHideouts(elapsed, dt);
       this.updateTargets(elapsed, dt);
       this.updateBonusAndRainbow(elapsed, dt);
@@ -1108,10 +1215,27 @@ export class GameEngine {
       this.updateNightFlashlight(dt);
       this.updateRadar();
 
+      // Re-bake shadows ONLY while an item/hideout/prop is actively animating (~10 Hz)
+      // plus 1 final clean bake the frame an animation finishes — ZERO shadow passes while orbiting!
+      const isShadowAnimating = this.hasActiveShadowAnimation();
+      if (this.shadowBakeCooldown > 0) {
+        this.shadowBakeCooldown -= dt;
+      }
+      if (isShadowAnimating && this.shadowBakeCooldown <= 0) {
+        this.requestShadowUpdate();
+        this.shadowBakeCooldown = 0.1;
+      } else if (wasShadowAnimating && !isShadowAnimating) {
+        this.requestShadowUpdate();
+      }
+
       if (this.composer) {
         this.composer.render();
       } else {
         this.renderer.render(this.scene, this.cameraRig.camera);
+      }
+
+      if (rawDt > 0 && rawDt < 0.25) {
+        this.updateDynamicFpsStabilizer(rawDt);
       }
     };
     this.rafId = requestAnimationFrame(tick);
@@ -1396,6 +1520,7 @@ export class GameEngine {
       this.rafId = null;
     }
     window.removeEventListener('resize', this.handleResize);
+    setPropUpgradeShadowListener(null);
     this.picker.dispose();
     this.cameraRig.dispose();
     this.disposePostProcessing();

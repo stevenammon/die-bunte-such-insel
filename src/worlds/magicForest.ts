@@ -159,18 +159,18 @@ function createContinuousBrook(
   geo.computeVertexNormals();
 
   const mat = new THREE.MeshPhysicalMaterial({
-    color: 0x1a8ea6,
-    roughness: 0.07,
-    metalness: 0.08,
-    transmission: 0.35,
+    color: 0x1688a2,
+    roughness: 0.05,
+    metalness: 0.12,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.84,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.5,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.85,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
+  mesh.userData.noShadowCast = true;
   return mesh;
 }
 

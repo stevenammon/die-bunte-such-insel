@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { optimizeStaticWorldBatching } from '../graphics/staticBatcher';
 import type { BuiltWorld, WorldId } from '../types/game';
 import { buildCoralReefWorld } from './coralReef';
 import { buildDinoJungleWorld } from './dinoJungle';
@@ -68,5 +69,6 @@ export function buildWorld(id: WorldId): BuiltWorld {
   const world = WORLD_BUILDERS[id]();
   populateWorldDecoys(world, id);
   world.nookAnchors = [...(world.nookAnchors ?? []), ...extractElevatedNooks(world)];
+  optimizeStaticWorldBatching(world);
   return world;
 }

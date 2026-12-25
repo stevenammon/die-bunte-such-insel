@@ -13,6 +13,11 @@ export type ScannedPropKey =
 const PROP_MANIFEST = propManifestData as Partial<Record<ScannedPropKey, string>>;
 const loader = new GLTFLoader();
 const propTemplateCache = new Map<string, Promise<THREE.Group | null>>();
+let shadowDirtyListener: (() => void) | null = null;
+
+export function setPropUpgradeShadowListener(cb: (() => void) | null): void {
+  shadowDirtyListener = cb;
+}
 
 function loadScannedPropTemplate(url: string): Promise<THREE.Group | null> {
   let cached = propTemplateCache.get(url);
@@ -43,16 +48,19 @@ export function upgradePropWithScannedGltf(
   yOffset = 0,
 ): void {
   if (typeof window === 'undefined') return;
-  // On mobile ('low'), keep lightweight sculpted procedural galleon/boulders/barrels
-  // to avoid 21-texture VRAM spikes and extra draw calls.
+  // On mobile ('low'), skip only the ultra-dense 66k-tri boulder_01 and 168k-tri/21-texture ship_pinnace;
+  // keep lightweight scanned oak_barrel (2.6k tris) and wood_bucket (5.1k tris) at full quality!
   if (
     getActiveGraphicsQuality() === 'low' &&
-    (key === 'pirate_ship' || key === 'granite_boulder' || key === 'oak_barrel')
+    (key === 'pirate_ship' || key === 'granite_boulder')
   ) {
     return;
   }
   const url = PROP_MANIFEST[key];
   if (!url) return;
+
+  // Prevent the static geometry batcher from merging this container before the glTF swaps in
+  container.userData.dynamic = true;
 
   void loadScannedPropTemplate(url).then((template) => {
     if (!template) return;
@@ -62,6 +70,7 @@ export function upgradePropWithScannedGltf(
       container.remove(container.children[0]);
     }
     container.add(normalized);
+    shadowDirtyListener?.();
   });
 }
 

@@ -464,6 +464,12 @@ function upgradeBaseCanvasWithScan(
   if (!url) return;
   void loadScanImage(url).then((img) => {
     if (!img) return;
+    // Always preserve full 512x512 photogrammetry sharpness (only 8 deduplicated base canvases total!)
+    const targetSize = Math.min(512, Math.max(canvas.width, img.naturalWidth || 512));
+    if (canvas.width !== targetSize || canvas.height !== targetSize) {
+      canvas.width = targetSize;
+      canvas.height = targetSize;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 

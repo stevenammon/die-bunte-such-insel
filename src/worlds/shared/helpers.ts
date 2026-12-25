@@ -713,9 +713,9 @@ const SHARED_PINE_BOUGH_GEO = (() => {
   return geo;
 })();
 
-const weatheredRockMatCache = new Map<string, THREE.MeshPhysicalMaterial>();
+const weatheredRockMatCache = new Map<string, THREE.MeshStandardMaterial>();
 
-function getWeatheredRockMat(tint: number): THREE.MeshPhysicalMaterial {
+function getWeatheredRockMat(tint: number): THREE.MeshStandardMaterial {
   const key = tint.toString(16);
   const cached = weatheredRockMatCache.get(key);
   if (cached) return cached;
