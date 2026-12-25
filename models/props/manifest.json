@@ -2,5 +2,6 @@
   "pirate_ship": "./models/props/ship_pinnace/ship_pinnace_1k.gltf",
   "oak_barrel": "./models/props/Barrel_01/Barrel_01_1k.gltf",
   "wood_bucket": "./models/props/wooden_bucket_01/wooden_bucket_01_1k.gltf",
-  "granite_boulder": "./models/props/boulder_01/boulder_01_1k.gltf"
+  "granite_boulder": "./models/props/boulder_01/boulder_01_1k.gltf",
+  "pirate_cannon": "./models/props/cannon_01/cannon_01_1k.gltf"
 }
