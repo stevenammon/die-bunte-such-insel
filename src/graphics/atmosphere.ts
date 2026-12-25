@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
-import type { WorldId } from '../types/game';
+import type { TimeOfDay, WorldId } from '../types/game';
 import { getSoftCloudTexture, getWaterNormalTexture } from './pbrTextures';
 
 const rgbeLoader = new RGBELoader();
@@ -139,6 +139,134 @@ export const WORLD_SKY_PRESETS: Record<WorldId, SkyPreset> = {
     exposure: 0.95,
   },
 };
+
+export function getSkyPresetForTime(
+  worldId: WorldId,
+  timeOfDay: TimeOfDay,
+): SkyPreset & {
+  sunColor: number;
+  sunIntensityMult: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  pointLightMult: number;
+  showNightStars: boolean;
+} {
+  const base = WORLD_SKY_PRESETS[worldId];
+  if (!base.usePhysicalSky) {
+    // Weltraum-Station stays deep space, shifting subtle key-light warmth
+    if (timeOfDay === 'sunset') {
+      return {
+        ...base,
+        sunColor: 0xffd2a6,
+        sunIntensityMult: 1.0,
+        hemiSky: 0x818cf8,
+        hemiGround: 0x334155,
+        hemiIntensity: 0.7,
+        pointLightMult: 1.25,
+        showNightStars: false,
+      };
+    }
+    if (timeOfDay === 'night') {
+      return {
+        ...base,
+        sunColor: 0x9ec5ff,
+        sunIntensityMult: 0.72,
+        hemiSky: 0x4f46e5,
+        hemiGround: 0x1e293b,
+        hemiIntensity: 0.52,
+        pointLightMult: 1.7,
+        showNightStars: false,
+      };
+    }
+    return {
+      ...base,
+      sunColor: 0xeef6ff,
+      sunIntensityMult: 1.0,
+      hemiSky: 0x818cf8,
+      hemiGround: 0x334155,
+      hemiIntensity: 0.7,
+      pointLightMult: 1.0,
+      showNightStars: false,
+    };
+  }
+
+  if (timeOfDay === 'sunset') {
+    return {
+      ...base,
+      turbidity: 9.5,
+      rayleigh: 3.1,
+      mieCoefficient: 0.012,
+      mieDirectionalG: 0.88,
+      elevation: 6.5,
+      azimuth: 122,
+      fogColor: 0xd9a88c,
+      fogDensity: base.fogDensity * 1.15,
+      exposure: 0.92,
+      sunColor: 0xffae66,
+      sunIntensityMult: 1.15,
+      hemiSky: 0xffc69c,
+      hemiGround: 0x4a3b38,
+      hemiIntensity: 0.65,
+      pointLightMult: 1.65,
+      showNightStars: false,
+    };
+  }
+
+  if (timeOfDay === 'night') {
+    return {
+      ...base,
+      usePhysicalSky: false,
+      fogColor: 0x0b1326,
+      fogDensity: 0.014,
+      exposure: 0.88,
+      sunColor: 0xa8c8f5,
+      sunIntensityMult: 0.36,
+      hemiSky: 0x2a3f6e,
+      hemiGround: 0x141b2d,
+      hemiIntensity: 0.48,
+      pointLightMult: 2.6,
+      showNightStars: true,
+    };
+  }
+
+  return {
+    ...base,
+    sunColor: 0xfff4e0,
+    sunIntensityMult: 1.0,
+    hemiSky: 0xcfe4fa,
+    hemiGround: 0x5c5346,
+    hemiIntensity: 0.7,
+    pointLightMult: 1.0,
+    showNightStars: false,
+  };
+}
+
+export function createNightStarDome(): THREE.Points {
+  const positions: number[] = [];
+  for (let i = 0; i < 280; i++) {
+    const phi = Math.acos(1 - (i + 0.5) / 280); // Upper hemisphere
+    const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+    const rad = 52 + (i % 6) * 3;
+    positions.push(
+      rad * Math.sin(phi) * Math.cos(theta),
+      Math.max(3, rad * Math.cos(phi)),
+      rad * Math.sin(phi) * Math.sin(theta),
+    );
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  return new THREE.Points(
+    geo,
+    new THREE.PointsMaterial({
+      color: 0xf8fbff,
+      size: 0.34,
+      transparent: true,
+      opacity: 0.92,
+      fog: false,
+    }),
+  );
+}
 
 export function createPhysicalSky(preset: SkyPreset): {
   sky: Sky;

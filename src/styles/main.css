@@ -319,7 +319,19 @@ canvas {
 
 .btn-sound {
   background: var(--accent-pink);
-  min-width: 54px;
+  min-width: 52px;
+  padding: 11px 14px;
+}
+
+.btn-time {
+  background: linear-gradient(180deg, #3b6ea5 0%, #1e3a5f 100%);
+  min-width: 52px;
+  padding: 11px 14px;
+}
+
+.btn-cam {
+  background: linear-gradient(180deg, #478a7a 0%, #2a5d52 100%);
+  min-width: 52px;
   padding: 11px 14px;
 }
 

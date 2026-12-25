@@ -10,6 +10,8 @@ export type WorldId =
 
 export type Difficulty = 'normal' | 'knifflig';
 
+export type TimeOfDay = 'day' | 'sunset' | 'night';
+
 export interface HiddenObjectSpec {
   id: string;
   name: string;
@@ -77,9 +79,11 @@ export interface ActiveTarget {
   visual: THREE.Object3D;
   hitSphere: THREE.Mesh;
   hintRing: THREE.Mesh;
+  hintBeacon: THREE.Mesh;
   found: boolean;
   foundAnim: number;
   baseY: number;
+  baseRotY: number;
   placedPos: THREE.Vector3;
   worldBox: THREE.Box3;
 }

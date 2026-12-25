@@ -14,6 +14,8 @@ export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
   private flyGoal: CameraFlyGoal | null = null;
+  private defaultPos = new THREE.Vector3(0, 12, 17);
+  private defaultTarget = new THREE.Vector3(0, 0.9, 0);
 
   constructor(domElement: HTMLElement, aspect: number) {
     this.camera = new THREE.PerspectiveCamera(45, aspect, 0.2, 140);
@@ -42,9 +44,25 @@ export class CameraRig {
     target: [number, number, number],
   ): void {
     this.flyGoal = null;
-    this.camera.position.set(pos[0], pos[1], pos[2]);
-    this.controls.target.set(target[0], target[1], target[2]);
+    this.defaultPos.set(pos[0], pos[1], pos[2]);
+    this.defaultTarget.set(target[0], target[1], target[2]);
+    this.camera.position.copy(this.defaultPos);
+    this.controls.target.copy(this.defaultTarget);
     this.controls.update();
+  }
+
+  /**
+   * Smoothly glides the camera back to the level's comfortable overview angle.
+   */
+  resetToDefault(duration = 0.72): void {
+    this.flyGoal = {
+      startPos: this.camera.position.clone(),
+      endPos: this.defaultPos.clone(),
+      startTarget: this.controls.target.clone(),
+      endTarget: this.defaultTarget.clone(),
+      elapsed: 0,
+      duration,
+    };
   }
 
   /**

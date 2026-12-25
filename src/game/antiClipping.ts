@@ -191,6 +191,7 @@ export function resolveSafePlacement(
   difficulty: Difficulty,
   placedTargetBoxes: readonly THREE.Box3[],
   startCameraPos: readonly [number, number, number] = [0, 11.5, 16.5],
+  roundSeed = 0,
 ): PlacementResult {
   const startEye = new THREE.Vector3(
     startCameraPos[0],
@@ -267,9 +268,18 @@ export function resolveSafePlacement(
   const footprintR = Math.max(size.x, size.z) * 0.5;
   const maxAllowedR = Math.max(1.8, world.playRadius - footprintR - 0.12);
 
-  // Floating sky objects (butterfly, UFO) keep their elevated flight spot with simple anti-clipping
+  // Floating sky objects (butterfly, UFO) keep their elevated flight spot (rotated on reshuffle rounds!)
   if (spec.preserveY) {
-    const initialPos = computePosAt(rawPos[0], rawPos[2]);
+    const rotRad = (roundSeed * 1.15) % (Math.PI * 2);
+    const fx =
+      roundSeed === 0
+        ? rawPos[0]
+        : rawPos[0] * Math.cos(rotRad) - rawPos[2] * Math.sin(rotRad);
+    const fz =
+      roundSeed === 0
+        ? rawPos[2]
+        : rawPos[0] * Math.sin(rotRad) + rawPos[2] * Math.cos(rotRad);
+    const initialPos = computePosAt(fx, fz);
     const exactBox = makeCandidateBox(localBox, initialPos, 0);
     if (
       findOverlappingObstacles(exactBox, world.obstacles).length === 0 &&
@@ -278,7 +288,7 @@ export function resolveSafePlacement(
       return {
         position: initialPos,
         worldBox: exactBox,
-        adjusted: false,
+        adjusted: roundSeed > 0,
         collidedObstacleIds: [],
         ...evaluateMetrics(exactBox),
       };
@@ -287,11 +297,24 @@ export function resolveSafePlacement(
 
   // Deterministic preference: ~65% of grounded items in Normal and ~85% in Knifflig
   // actively prefer start-camera-occluded cover nooks so the player MUST rotate & explore!
-  const itemHash = deterministicHash(`${spec.worldId}:${spec.id}:${difficulty}`);
+  const itemHash = deterministicHash(
+    `${spec.worldId}:${spec.id}:${difficulty}:r${roundSeed}`,
+  );
   const wantStartOccluded =
     difficulty === 'knifflig' ? itemHash % 10 < 8 : itemHash % 10 < 6;
 
-  // Generate deterministic cover-hugging candidates around nearby & world obstacles!
+  // When roundSeed > 0, shift the item's preferred anchor sector around the island
+  // so clicking "🔄 Neu" generates genuinely fresh hiding spots every single round!
+  const sectorAngle = roundSeed === 0 ? 0 : ((itemHash % 360) * Math.PI) / 180;
+  const prefX =
+    roundSeed === 0
+      ? rawPos[0]
+      : rawPos[0] * Math.cos(sectorAngle) - rawPos[2] * Math.sin(sectorAngle);
+  const prefZ =
+    roundSeed === 0
+      ? rawPos[2]
+      : rawPos[0] * Math.sin(sectorAngle) + rawPos[2] * Math.cos(sectorAngle);
+
   interface ScoredCandidate {
     pos: THREE.Vector3;
     box: THREE.Box3;
@@ -315,25 +338,16 @@ export function resolveSafePlacement(
     if (overlapsAnyBox(padTargetBox, placedTargetBoxes)) return;
 
     const exactBox = makeCandidateBox(localBox, pos, 0);
-    // Strict zero-overlap double-check
     if (findOverlappingObstacles(exactBox, world.obstacles).length > 0) return;
     if (overlapsAnyBox(exactBox, placedTargetBoxes)) return;
 
     const metrics = evaluateMetrics(exactBox);
-    // INVARIANT 3: Never allow an object to be buried/invisible!
     const minVisible = difficulty === 'knifflig' ? 3 : 4;
     if (metrics.visibleOrbitAngles < minVisible) return;
 
-    // Score hiding quality:
-    // - Strong reward for hugging close to cover (0.06..0.55 units from an obstacle!)
-    // - Strong penalty for sitting out in empty open space (> 1.1 units from any cover!)
-    // - Strong reward for being occluded from start camera when desired (forces 3D rotation!)
-    // - Reward for staying near the item's thematic area so items spread evenly across the island
-    // - Reward for having partial occlusion (not visible from all 12/12 angles like a beacon!)
-    const distFromPreferred = Math.hypot(cx - rawPos[0], cz - rawPos[2]);
+    const distFromPreferred = Math.hypot(cx - prefX, cz - prefZ);
     let score = extraBonus - distFromPreferred * 1.15;
 
-    // Cover-hugging score
     if (metrics.nearestCoverDist <= 0.45) {
       score += 18.0;
     } else if (metrics.nearestCoverDist <= 0.85) {
@@ -341,25 +355,20 @@ export function resolveSafePlacement(
     } else if (metrics.nearestCoverDist <= 1.25) {
       score += 3.0;
     } else {
-      // Heavy penalty for obvious open-field placement!
       score -= 18.0 + (metrics.nearestCoverDist - 1.25) * 6.0;
     }
 
-    // Start-camera occlusion reward (forces rotating the island!)
     if (wantStartOccluded) {
       score += metrics.occludedFromStart ? 16.0 : -6.0;
     } else {
-      // Even non-backside items should still be partially tucked behind something from some angles
       score += metrics.occludedFromStart ? 4.0 : 2.0;
     }
 
-    // Sweet-spot visibility: visible from 4..9 angles (tucked into a nook, neither invisible nor 12/12 exposed!)
     if (metrics.visibleOrbitAngles >= minVisible && metrics.visibleOrbitAngles <= 9) {
       score += 9.0;
     } else if (metrics.visibleOrbitAngles <= 11) {
       score += 3.0;
     } else {
-      // Exposed from all 12 angles (zero cover) -> penalize!
       score -= 7.0;
     }
 
@@ -371,31 +380,28 @@ export function resolveSafePlacement(
     });
   };
 
-  // A) Sample rings tightly hugging every obstacle's perimeter (back, sides, nooks!)
+  // A) Sample rings tightly hugging obstacles near the round's preferred sector
   const sortedObstacles = [...world.obstacles].sort((a, b) => {
     const ca = new THREE.Vector3();
     const cb = new THREE.Vector3();
     a.box.getCenter(ca);
     b.box.getCenter(cb);
-    const da = Math.hypot(ca.x - rawPos[0], ca.z - rawPos[2]);
-    const db = Math.hypot(cb.x - rawPos[0], cb.z - rawPos[2]);
+    const da = Math.hypot(ca.x - prefX, ca.z - prefZ);
+    const db = Math.hypot(cb.x - prefX, cb.z - prefZ);
     return da - db;
   });
 
-  // Evaluate the 8 closest obstacles to the item's thematic zone + deterministic rotated obstacles
-  const obsToSample = sortedObstacles.slice(0, Math.min(10, sortedObstacles.length));
+  const obsToSample = sortedObstacles.slice(0, Math.min(12, sortedObstacles.length));
   for (const obs of obsToSample) {
     const oc = new THREE.Vector3();
     const os = new THREE.Vector3();
     obs.box.getCenter(oc);
     obs.box.getSize(os);
-    // Skip ultra-tiny obstacles that can't really hide anything
     if (os.y < 0.35) continue;
 
     const halfX = os.x * 0.5 + footprintR + OBSTACLE_CLEARANCE + 0.08;
     const halfZ = os.z * 0.5 + footprintR + OBSTACLE_CLEARANCE + 0.08;
 
-    // 12 perimeter spots around this obstacle (tucked tightly against its walls/back!)
     for (let k = 0; k < 12; k++) {
       const ang = startAngle + (k * Math.PI * 2) / 12;
       const sx = oc.x + Math.cos(ang) * halfX;
@@ -404,13 +410,13 @@ export function resolveSafePlacement(
     }
   }
 
-  // B) Also sample local radial rings around rawPos in case a tight nook sits nearby
+  // B) Also sample local radial rings around preferred spot
   for (let ring = 0; ring <= 8; ring++) {
     const dist = ring * 0.45;
     const steps = ring === 0 ? 1 : 12;
     for (let s = 0; s < steps; s++) {
       const ang = startAngle + (s * Math.PI * 2) / steps;
-      tryCandidate(rawPos[0] + Math.cos(ang) * dist, rawPos[2] + Math.sin(ang) * dist, 0);
+      tryCandidate(prefX + Math.cos(ang) * dist, prefZ + Math.sin(ang) * dist, 0);
     }
   }
 

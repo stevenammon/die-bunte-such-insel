@@ -195,4 +195,48 @@ describe('Die bunte Such-Insel – Architektur & Integrität', () => {
     expect(() => player.duckTemporarily(500)).not.toThrow();
     expect(() => player.stop()).not.toThrow();
   });
+
+  it('mischt Verstecke per roundSeed dynamisch neu mit 0 Clipping und schaltet Tageszeiten sauber durch', () => {
+    const pirate = LEVELS.find((l) => l.id === 'pirate')!;
+    const world = buildWorld('pirate');
+
+    const placeRound = (seed: number) => {
+      const boxes: THREE.Box3[] = [];
+      return pirate.items.map((spec) => {
+        const mesh = createObjectMesh(spec.id);
+        mesh.scale.multiplyScalar((spec.scale ?? 1) * 0.86);
+        const localBox = measureLocalBox(mesh);
+        const placed = resolveSafePlacement(
+          spec,
+          localBox,
+          world,
+          'normal',
+          boxes,
+          pirate.cameraPos,
+          seed,
+        );
+        for (const obs of world.obstacles) {
+          expect(placed.worldBox.intersectsBox(obs.box)).toBe(false);
+        }
+        expect(placed.visibleOrbitAngles).toBeGreaterThanOrEqual(3);
+        boxes.push(placed.worldBox);
+        return placed.position;
+      });
+    };
+
+    const r0 = placeRound(0);
+    const r1 = placeRound(1);
+    const movedCount = r0.filter((p, idx) => p.distanceTo(r1[idx]) > 0.5).length;
+    expect(movedCount).toBeGreaterThanOrEqual(5);
+
+    const state = new GameState(LEVELS);
+    expect(state.getSnapshot().timeOfDay).toBe('day');
+    expect(state.cycleTimeOfDay()).toBe('sunset');
+    expect(state.cycleTimeOfDay()).toBe('night');
+    expect(state.cycleTimeOfDay()).toBe('day');
+
+    const seedBefore = state.getSnapshot().roundSeed;
+    state.resetCurrentLevel(true);
+    expect(state.getSnapshot().roundSeed).toBe(seedBefore + 1);
+  });
 });

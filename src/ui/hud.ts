@@ -1,5 +1,5 @@
 import type { GameSnapshot } from '../game/state';
-import type { Difficulty, WorldConfig } from '../types/game';
+import type { Difficulty, TimeOfDay, WorldConfig } from '../types/game';
 
 export interface HudActions {
   onSelectDifficulty: (diff: Difficulty) => void;
@@ -7,8 +7,16 @@ export interface HudActions {
   onHintClick: () => void;
   onOpenLevels: () => void;
   onResetLevel: () => void;
+  onCycleTimeOfDay: () => void;
+  onCameraReset: () => void;
   onToggleMute: () => void;
 }
+
+const TIME_ICONS: Record<TimeOfDay, { icon: string; label: string }> = {
+  day: { icon: '☀️', label: 'Tageszeit: Tag (klicken für Abend)' },
+  sunset: { icon: '🌅', label: 'Tageszeit: Abend (klicken für Nacht)' },
+  night: { icon: '🌙', label: 'Tageszeit: Nacht (klicken für Tag)' },
+};
 
 export class HudController {
   private readonly worldEmoji = document.getElementById('world-emoji');
@@ -19,6 +27,8 @@ export class HudController {
   private readonly btnHint = document.getElementById('btn-hint') as HTMLButtonElement | null;
   private readonly btnLevels = document.getElementById('btn-levels');
   private readonly btnReset = document.getElementById('btn-reset');
+  private readonly btnTime = document.getElementById('btn-time');
+  private readonly btnCamReset = document.getElementById('btn-cam-reset');
   private readonly btnSound = document.getElementById('btn-sound');
 
   private toastTimer: number | null = null;
@@ -28,7 +38,6 @@ export class HudController {
   constructor(actions: HudActions) {
     this.actions = actions;
 
-    // Bind difficulty buttons in HUD
     document
       .querySelectorAll<HTMLButtonElement>('#hud-diff-toggle .diff-btn')
       .forEach((btn) => {
@@ -43,6 +52,8 @@ export class HudController {
     this.btnHint?.addEventListener('click', () => this.actions.onHintClick());
     this.btnLevels?.addEventListener('click', () => this.actions.onOpenLevels());
     this.btnReset?.addEventListener('click', () => this.actions.onResetLevel());
+    this.btnTime?.addEventListener('click', () => this.actions.onCycleTimeOfDay());
+    this.btnCamReset?.addEventListener('click', () => this.actions.onCameraReset());
     this.btnSound?.addEventListener('click', () => this.actions.onToggleMute());
   }
 
@@ -53,7 +64,6 @@ export class HudController {
       this.progressBadge.textContent = `${snapshot.foundIds.size} / ${level.items.length}`;
     }
 
-    // Sync difficulty toggle pills (both HUD and Start Modal)
     document
       .querySelectorAll<HTMLButtonElement>('.diff-btn')
       .forEach((btn) => {
@@ -63,7 +73,6 @@ export class HudController {
         btn.classList.toggle('hard', isActive && d === 'knifflig');
       });
 
-    // Rebuild object card strip when switching worlds
     if (this.cardsStrip && this.renderedLevelId !== level.id) {
       this.renderedLevelId = level.id;
       this.cardsStrip.innerHTML = '';
@@ -78,7 +87,6 @@ export class HudController {
       }
     }
 
-    // Update found & hinted card states
     if (this.cardsStrip) {
       this.cardsStrip
         .querySelectorAll<HTMLButtonElement>('.obj-card')
@@ -91,7 +99,6 @@ export class HudController {
         });
     }
 
-    // Hint button state & cooldown
     if (this.btnHint) {
       const allFound = snapshot.foundIds.size >= level.items.length;
       if (snapshot.hintCooldown > 0) {
@@ -99,11 +106,19 @@ export class HudController {
         this.btnHint.textContent = `💡 Tipp (${snapshot.hintCooldown}s)`;
       } else {
         this.btnHint.disabled = allFound;
-        this.btnHint.textContent = '💡 Tipp';
+        this.btnHint.textContent =
+          snapshot.difficulty === 'knifflig' && snapshot.hintStage === 1
+            ? '💡 Zeigen!'
+            : '💡 Tipp';
       }
     }
 
-    // Sound icon
+    if (this.btnTime) {
+      const meta = TIME_ICONS[snapshot.timeOfDay];
+      this.btnTime.textContent = meta.icon;
+      this.btnTime.setAttribute('aria-label', meta.label);
+    }
+
     if (this.btnSound) {
       this.btnSound.textContent = snapshot.isMuted ? '🔇' : '🔊';
       this.btnSound.setAttribute(
@@ -122,6 +137,6 @@ export class HudController {
     }
     this.toastTimer = window.setTimeout(() => {
       this.toastEl?.classList.remove('show');
-    }, 2200);
+    }, 2400);
   }
 }

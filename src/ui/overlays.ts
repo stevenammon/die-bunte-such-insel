@@ -100,9 +100,13 @@ export class OverlaysController {
 
           const countEl = tile.querySelector('.lt-count');
           if (countEl) {
-            const total = this.levels[idx]?.items.length ?? 0;
-            countEl.textContent = isDone
-              ? `✅ Geschafft (${total})`
+            const lvl = this.levels[idx];
+            const total = lvl?.items.length ?? 0;
+            const hasNormal = lvl ? snapshot.completedNormalIds.has(lvl.id) : false;
+            const hasKnifflig = lvl ? snapshot.completedKniffligIds.has(lvl.id) : false;
+            const stars = `${hasNormal ? '⭐' : ''}${hasKnifflig ? '🌟' : ''}`;
+            countEl.textContent = stars
+              ? `${stars} Geschafft (${total})`
               : `${total} Schätze`;
           }
         });

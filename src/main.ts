@@ -4,13 +4,25 @@ import { ConfettiOverlay } from './game/confetti';
 import { GameEngine } from './game/engine';
 import { GameState } from './game/state';
 import { LEVELS } from './objects/catalog';
-import type { Difficulty } from './types/game';
+import type { Difficulty, TimeOfDay } from './types/game';
 import {
   installGlobalErrorHandlers,
   showErrorBanner,
 } from './ui/errorBanner';
 import { HudController } from './ui/hud';
 import { OverlaysController } from './ui/overlays';
+
+const TIME_TOASTS: Record<TimeOfDay, string> = {
+  day: '☀️ Sonniger Tag!',
+  sunset: '🌅 Goldener Sonnenuntergang!',
+  night: '🌙 Magische Sternennacht!',
+};
+
+function describeDirection(x: number, z: number): string {
+  const lr = x < -1.4 ? 'links' : x > 1.4 ? 'rechts' : 'in der Mitte';
+  const fb = z < -1.4 ? 'hinten' : z > 1.4 ? 'vorne' : '';
+  return fb ? `${fb} ${lr}` : lr;
+}
 
 function bootstrap(): void {
   installGlobalErrorHandlers();
@@ -53,7 +65,7 @@ function bootstrap(): void {
   const syncEngineLevel = (): void => {
     const snap = state.getSnapshot();
     const level = state.getCurrentLevel();
-    engine?.loadLevel(level, snap.difficulty);
+    engine?.loadLevel(level, snap.difficulty, snap.roundSeed, snap.timeOfDay);
   };
 
   const triggerHint = (specificItemId?: string): void => {
@@ -66,16 +78,36 @@ function bootstrap(): void {
 
     const chosen = specificItemId
       ? unfound.find((i) => i.id === specificItemId)
-      : unfound[0];
+      : snap.hintedId && unfound.some((i) => i.id === snap.hintedId)
+        ? unfound.find((i) => i.id === snap.hintedId)
+        : unfound[0];
     if (!chosen) return;
 
     sound.playHintSound();
-    state.setHintedId(chosen.id);
-    engine?.focusHint(chosen.id);
-    hud.showToast(`Schau mal nach: ${chosen.emoji} ${chosen.name}!`);
 
-    const cooldownSecs = snap.difficulty === 'knifflig' ? 8 : 3;
-    startHintCooldown(cooldownSecs);
+    // Tiered hint in Knifflig: stage 1 = golden sky-beacon + directional clue, stage 2 = direct camera fly!
+    const isKniffligBeaconStage =
+      snap.difficulty === 'knifflig' &&
+      !(snap.hintedId === chosen.id && snap.hintStage === 1);
+
+    if (isKniffligBeaconStage) {
+      state.setHint(chosen.id, 1);
+      const target = engine?.focusHint(chosen.id, 'beacon');
+      const dirText = target
+        ? describeDirection(target.placedPos.x, target.placedPos.z)
+        : 'gut versteckt';
+      hud.showToast(
+        `✨ Lichtstrahl an! ${chosen.emoji} ${chosen.name} liegt ${dirText}!`,
+      );
+      sound.speak(`Such mal ${chosen.name}!`);
+      startHintCooldown(4);
+    } else {
+      state.setHint(chosen.id, 2);
+      engine?.focusHint(chosen.id, 'fly');
+      hud.showToast(`Schau mal nach: ${chosen.emoji} ${chosen.name}!`);
+      sound.speak(`Hier ist ${chosen.name}!`);
+      startHintCooldown(snap.difficulty === 'knifflig' ? 8 : 3);
+    }
   };
 
   const handleSelectDifficulty = (diff: Difficulty): void => {
@@ -96,7 +128,16 @@ function bootstrap(): void {
     onCardClick: (itemId) => {
       const snap = state.getSnapshot();
       if (snap.foundIds.has(itemId)) return;
-      triggerHint(itemId);
+      const item = state.getCurrentLevel().items.find((i) => i.id === itemId);
+      if (!item) return;
+
+      // Always read the item name aloud for the 4-year-old!
+      sound.speak(`Such mal ${item.name}!`);
+      if (snap.hintCooldown <= 0) {
+        triggerHint(itemId);
+      } else {
+        hud.showToast(`🔍 Gesucht: ${item.emoji} ${item.name}`);
+      }
     },
     onHintClick: () => triggerHint(),
     onOpenLevels: () => {
@@ -106,9 +147,21 @@ function bootstrap(): void {
     onResetLevel: () => {
       sound.playClick();
       stopHintCooldown();
-      state.resetCurrentLevel();
+      state.resetCurrentLevel(true);
       syncEngineLevel();
-      hud.showToast('Welt neu gemischt! 🔄');
+      hud.showToast('🔄 Alle Schätze neu versteckt!');
+      sound.speak('Alle Schätze sind neu versteckt!');
+    },
+    onCycleTimeOfDay: () => {
+      sound.playClick();
+      const next = state.cycleTimeOfDay();
+      engine?.setTimeOfDay(next);
+      hud.showToast(TIME_TOASTS[next]);
+    },
+    onCameraReset: () => {
+      sound.playClick();
+      engine?.resetCamera();
+      hud.showToast('🎯 Übersicht zurückgesetzt');
     },
     onToggleMute: () => {
       const muted = state.toggleMute();
@@ -125,6 +178,7 @@ function bootstrap(): void {
       const level = state.getCurrentLevel();
       sound.playMusicForWorld(level.id);
       hud.showToast(`Los geht's in „${level.name}“! 🎉`);
+      sound.speak(`Willkommen in ${level.name}!`);
     },
     onSelectLevel: (idx, closeOverlay) => {
       sound.playClick();
@@ -135,7 +189,9 @@ function bootstrap(): void {
       }
       syncEngineLevel();
       if (state.getSnapshot().gameStarted) {
-        sound.playMusicForWorld(state.getCurrentLevel().id);
+        const level = state.getCurrentLevel();
+        sound.playMusicForWorld(level.id);
+        sound.speak(level.name);
       }
     },
     onSelectDifficulty: handleSelectDifficulty,
@@ -153,6 +209,7 @@ function bootstrap(): void {
       const level = state.getCurrentLevel();
       sound.playMusicForWorld(level.id);
       hud.showToast(`Auf geht's nach „${level.name}“! 🚀`);
+      sound.speak(`Auf geht's in ${level.name}!`);
     },
     onOpenLevelsFromWin: () => {
       sound.playClick();
@@ -160,7 +217,6 @@ function bootstrap(): void {
     },
   });
 
-  // Subscribe UI to state updates immediately
   state.subscribe((snap) => {
     const level = state.getCurrentLevel();
     hud.render(snap, level);
@@ -181,16 +237,31 @@ function bootstrap(): void {
           if (!res.newlyFound) return;
 
           engine?.markTargetFound(target.spec.id);
-          sound.playPopAndChime();
+          sound.playItemSound(target.spec.id);
           confetti?.burst(36, clientX, clientY);
-          hud.showToast(`Super! ${target.spec.emoji} ${target.spec.name} gefunden! 🎉`);
+          hud.showToast(
+            `Super! ${target.spec.emoji} ${target.spec.name} gefunden! 🎉`,
+          );
 
           if (res.wonLevel) {
+            const worldName = state.getCurrentLevel().name;
             window.setTimeout(() => {
               sound.playFanfare();
               confetti?.celebration();
+              sound.speak(
+                `Hurra! Du hast alle Schätze in ${worldName} gefunden!`,
+              );
             }, 350);
+          } else {
+            sound.speak(`Super! ${target.spec.name} gefunden!`);
           }
+        },
+        onPropTapped: (obstacleId) => {
+          sound.playPropSound(obstacleId);
+        },
+        onCameraReset: () => {
+          sound.playClick();
+          hud.showToast('🎯 Übersicht zurückgesetzt');
         },
       });
       syncEngineLevel();

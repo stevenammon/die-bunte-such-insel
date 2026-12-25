@@ -1,11 +1,23 @@
-import type { Difficulty, WorldConfig } from '../types/game';
+import type { Difficulty, TimeOfDay, WorldConfig, WorldId } from '../types/game';
+
+const STORAGE_KEY = 'bunte-such-insel-progress-v1';
+
+interface StoredProgress {
+  completedNormal: WorldId[];
+  completedKnifflig: WorldId[];
+}
 
 export interface GameSnapshot {
   currentLevelIdx: number;
   difficulty: Difficulty;
+  timeOfDay: TimeOfDay;
+  roundSeed: number;
   foundIds: ReadonlySet<string>;
   completedLevels: ReadonlySet<number>;
+  completedNormalIds: ReadonlySet<WorldId>;
+  completedKniffligIds: ReadonlySet<WorldId>;
   hintedId: string | null;
+  hintStage: number;
   hintCooldown: number;
   isMuted: boolean;
   gameStarted: boolean;
@@ -18,9 +30,14 @@ type StateListener = (snapshot: GameSnapshot) => void;
 export class GameState {
   private currentLevelIdx = 0;
   private difficulty: Difficulty = 'normal';
+  private timeOfDay: TimeOfDay = 'day';
+  private roundSeed = 0;
   private foundIds = new Set<string>();
   private completedLevels = new Set<number>();
+  private completedNormalIds = new Set<WorldId>();
+  private completedKniffligIds = new Set<WorldId>();
   private hintedId: string | null = null;
+  private hintStage = 0;
   private hintCooldown = 0;
   private isMuted = false;
   private gameStarted = false;
@@ -31,6 +48,54 @@ export class GameState {
 
   constructor(levels: readonly WorldConfig[]) {
     this.levels = levels;
+    this.loadPersistedProgress();
+  }
+
+  private loadPersistedProgress(): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<StoredProgress>;
+      if (Array.isArray(parsed.completedNormal)) {
+        for (const id of parsed.completedNormal) {
+          this.completedNormalIds.add(id);
+        }
+      }
+      if (Array.isArray(parsed.completedKnifflig)) {
+        for (const id of parsed.completedKnifflig) {
+          this.completedKniffligIds.add(id);
+        }
+      }
+      this.syncCompletedIndices();
+    } catch {
+      // Ignore storage errors (private browsing, sandboxed iframes)
+    }
+  }
+
+  private savePersistedProgress(): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      const payload: StoredProgress = {
+        completedNormal: Array.from(this.completedNormalIds),
+        completedKnifflig: Array.from(this.completedKniffligIds),
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota / security errors
+    }
+  }
+
+  private syncCompletedIndices(): void {
+    this.completedLevels.clear();
+    this.levels.forEach((lvl, idx) => {
+      if (
+        this.completedNormalIds.has(lvl.id) ||
+        this.completedKniffligIds.has(lvl.id)
+      ) {
+        this.completedLevels.add(idx);
+      }
+    });
   }
 
   getLevels(): readonly WorldConfig[] {
@@ -45,9 +110,14 @@ export class GameState {
     return {
       currentLevelIdx: this.currentLevelIdx,
       difficulty: this.difficulty,
+      timeOfDay: this.timeOfDay,
+      roundSeed: this.roundSeed,
       foundIds: new Set(this.foundIds),
       completedLevels: new Set(this.completedLevels),
+      completedNormalIds: new Set(this.completedNormalIds),
+      completedKniffligIds: new Set(this.completedKniffligIds),
       hintedId: this.hintedId,
+      hintStage: this.hintStage,
       hintCooldown: this.hintCooldown,
       isMuted: this.isMuted,
       gameStarted: this.gameStarted,
@@ -70,17 +140,27 @@ export class GameState {
   }
 
   setLevel(idx: number): void {
-    const clamped = ((idx % this.levels.length) + this.levels.length) % this.levels.length;
+    const clamped =
+      ((idx % this.levels.length) + this.levels.length) % this.levels.length;
     this.currentLevelIdx = clamped;
     this.foundIds.clear();
     this.hintedId = null;
+    this.hintStage = 0;
     this.winOpen = false;
     this.emit();
   }
 
-  resetCurrentLevel(): void {
+  /**
+   * Resets the current level and advances `roundSeed` so every "Neu" tap
+   * generates brand-new, collision-free, 360-discoverable hiding spots!
+   */
+  resetCurrentLevel(shuffle = true): void {
+    if (shuffle) {
+      this.roundSeed += 1;
+    }
     this.foundIds.clear();
     this.hintedId = null;
+    this.hintStage = 0;
     this.winOpen = false;
     this.emit();
   }
@@ -90,9 +170,24 @@ export class GameState {
     this.difficulty = diff;
     this.foundIds.clear();
     this.hintedId = null;
+    this.hintStage = 0;
     this.winOpen = false;
     this.emit();
     return true;
+  }
+
+  cycleTimeOfDay(): TimeOfDay {
+    const order: TimeOfDay[] = ['day', 'sunset', 'night'];
+    const nextIdx = (order.indexOf(this.timeOfDay) + 1) % order.length;
+    this.timeOfDay = order[nextIdx];
+    this.emit();
+    return this.timeOfDay;
+  }
+
+  setTimeOfDay(tod: TimeOfDay): void {
+    if (this.timeOfDay === tod) return;
+    this.timeOfDay = tod;
+    this.emit();
   }
 
   markFound(itemId: string): { newlyFound: boolean; wonLevel: boolean } {
@@ -102,20 +197,33 @@ export class GameState {
     this.foundIds.add(itemId);
     if (this.hintedId === itemId) {
       this.hintedId = null;
+      this.hintStage = 0;
     }
-    const total = this.getCurrentLevel().items.length;
+    const level = this.getCurrentLevel();
+    const total = level.items.length;
     const wonLevel = this.foundIds.size >= total;
     if (wonLevel) {
-      this.completedLevels.add(this.currentLevelIdx);
+      if (this.difficulty === 'knifflig') {
+        this.completedKniffligIds.add(level.id);
+      } else {
+        this.completedNormalIds.add(level.id);
+      }
+      this.syncCompletedIndices();
+      this.savePersistedProgress();
       this.winOpen = true;
     }
     this.emit();
     return { newlyFound: true, wonLevel };
   }
 
-  setHintedId(itemId: string | null): void {
+  setHint(itemId: string | null, stage = 1): void {
     this.hintedId = itemId;
+    this.hintStage = itemId ? stage : 0;
     this.emit();
+  }
+
+  setHintedId(itemId: string | null): void {
+    this.setHint(itemId, itemId ? 1 : 0);
   }
 
   setHintCooldown(seconds: number): void {
