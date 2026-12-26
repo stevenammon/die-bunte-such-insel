@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bunte-such-insel-v14';
+const CACHE_NAME = 'bunte-such-insel-v15';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
