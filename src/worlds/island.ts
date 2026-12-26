@@ -43,6 +43,7 @@ import {
   createRock,
   WorldSceneBuilder,
 } from './shared/helpers';
+import { upgradePropWithScannedGltf } from './shared/propAssets';
 import {
   clearcoatMat,
   glassMat,
@@ -563,6 +564,19 @@ export function buildIslandWorld(): BuiltWorld {
   pier.position.set(0.8, 0, 6.8);
   b.addDecorOnly(pier);
 
+  // Real scanned standing seagull perched on the outer pier piling, looking curiously around!
+  const pierGull = new THREE.Group();
+  pierGull.position.set(0.8 - 0.65, 0.59, 6.8 + 2.3);
+  pierGull.rotation.y = 0.6;
+  const gullPlaceholder = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 8, 6),
+    clearcoatMat(0xf8fafc, 0.4, 0.05),
+  );
+  gullPlaceholder.position.y = 0.14;
+  pierGull.add(gullPlaceholder);
+  upgradePropWithScannedGltf('seagull', pierGull, 0.52, 0, 0);
+  b.group.add(pierGull);
+
   // Soft high-altitude atmospheric clouds
   const clouds = createWispyCloudLayer(6, 18, 36);
   b.group.add(clouds.group);
@@ -649,6 +663,7 @@ export function buildIslandWorld(): BuiltWorld {
     getGroundY,
     update: (elapsed, dt) => {
       rotor.rotation.z -= dt * 1.05;
+      pierGull.rotation.y = 0.6 + Math.sin(elapsed * 0.85) * 0.45;
       water.update(dt);
       clouds.update(dt);
       grassTufts.update(elapsed);

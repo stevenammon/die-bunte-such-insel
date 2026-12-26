@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { WorldObstacle } from '../types/game';
 import { pbrSurfaceMat } from '../worlds/shared/materials';
-import { upgradePropWithScannedGltf } from '../worlds/shared/propAssets';
 
 /**
  * Deterministic PRNG (Mulberry32) so instanced grass, pebbles, and shells
@@ -350,7 +349,9 @@ export function createCoastalFoamRing(
 }
 
 /**
- * Graceful soaring coastal seagulls gliding high above the island.
+ * Graceful soaring & actively flapping coastal seagulls gliding head-first above the island.
+ * Uses sculpted aerodynamic bodies + 2-joint articulated wings (inner arm + lagging outer
+ * primary feathers) so every wingbeat looks fluid and natural (never a static perched gull!).
  */
 export function createCirclingSeagulls(
   count = 4,
@@ -358,13 +359,17 @@ export function createCirclingSeagulls(
   orbitRadius = 6.2,
 ): { group: THREE.Group; update: (elapsed: number) => void } {
   const group = new THREE.Group();
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f2, roughness: 0.7 });
-  const tipMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, roughness: 0.75 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.62 });
+  const mantleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.68 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
 
   const birds: {
     pivot: THREE.Group;
-    wingL: THREE.Group;
-    wingR: THREE.Group;
+    innerL: THREE.Group;
+    outerL: THREE.Group;
+    innerR: THREE.Group;
+    outerR: THREE.Group;
     speed: number;
     radius: number;
     baseY: number;
@@ -375,32 +380,60 @@ export function createCirclingSeagulls(
     const pivot = new THREE.Group();
     const bird = new THREE.Group();
 
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.22, 6, 8), whiteMat);
-    body.rotation.x = Math.PI / 2;
+    // Streamlined aerodynamic gull torso facing +Z
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), whiteMat);
+    body.scale.set(0.85, 0.72, 2.35);
     bird.add(body);
 
-    const makeWing = (side: number) => {
-      const wg = new THREE.Group();
-      const inner = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.11), whiteMat);
-      inner.position.x = side * 0.16;
-      const outer = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.018, 0.075), tipMat);
-      outer.position.set(side * 0.41, -0.02, -0.02);
-      outer.rotation.z = -side * 0.18;
-      wg.add(inner, outer);
-      return wg;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), whiteMat);
+    head.position.set(0, 0.025, 0.21);
+    bird.add(head);
+
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.11, 8), beakMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0.015, 0.29);
+    bird.add(beak);
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 4), whiteMat);
+    tail.rotation.x = -Math.PI / 2;
+    tail.scale.set(1.2, 0.18, 1);
+    tail.position.set(0, 0.01, -0.25);
+    bird.add(tail);
+
+    const makeArticulatedWing = (side: number) => {
+      const inner = new THREE.Group();
+      inner.position.set(side * 0.05, 0.03, 0.03);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.024, 0.16), mantleMat);
+      arm.position.set(side * 0.18, 0, -0.01);
+      inner.add(arm);
+
+      const outer = new THREE.Group();
+      outer.position.set(side * 0.35, 0, -0.02);
+      const midFeather = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.018, 0.12), whiteMat);
+      midFeather.position.set(side * 0.12, 0, -0.02);
+      midFeather.rotation.y = -side * 0.16;
+      const tipFeather = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.075), tipMat);
+      tipFeather.position.set(side * 0.3, 0, -0.05);
+      tipFeather.rotation.y = -side * 0.26;
+      outer.add(midFeather, tipFeather);
+
+      inner.add(outer);
+      return { inner, outer };
     };
 
-    const wingL = makeWing(-1);
-    const wingR = makeWing(1);
-    bird.add(wingL, wingR);
-    upgradePropWithScannedGltf('seagull', bird, 1.35, 0, 0, true);
+    const left = makeArticulatedWing(-1);
+    const right = makeArticulatedWing(1);
+    bird.add(left.inner, right.inner);
+    bird.scale.setScalar(1.18);
     pivot.add(bird);
     group.add(pivot);
 
     birds.push({
       pivot,
-      wingL,
-      wingR,
+      innerL: left.inner,
+      outerL: left.outer,
+      innerR: right.inner,
+      outerR: right.outer,
       speed: 0.28 + i * 0.055,
       radius: orbitRadius + (i % 3) * 1.4,
       baseY: altitude + (i % 2) * 1.15,
@@ -413,58 +446,191 @@ export function createCirclingSeagulls(
     update: (elapsed: number) => {
       for (const b of birds) {
         const ang = elapsed * b.speed + b.phase;
+        // Periodic flap bursts interspersed with coastal gliding
+        const cycle = (elapsed * 0.42 + b.phase) % 2.6;
+        const flapEnv = cycle < 1.35 ? Math.sin((cycle / 1.35) * Math.PI) : 0.08;
+        const flapPhase = elapsed * 7.2 + b.phase * 3;
+        const innerAngle = (0.12 + Math.sin(flapPhase) * 0.48) * flapEnv + 0.08 * (1 - flapEnv);
+        // Outer wingtip lags behind inner arm for natural aerodynamic whip!
+        const outerAngle = Math.sin(flapPhase - 0.85) * 0.46 * flapEnv - 0.12;
+
         b.pivot.position.set(
           Math.cos(ang) * b.radius,
-          b.baseY + Math.sin(elapsed * 0.9 + b.phase) * 0.35,
+          b.baseY + Math.sin(elapsed * 0.9 + b.phase) * 0.35 - Math.cos(flapPhase) * 0.06 * flapEnv,
           Math.sin(ang) * b.radius,
         );
+        // Tangent of (cos a, sin a) for increasing a is (-sin a, cos a) -> matches rotation.y = -ang (+Z head-first!)
         b.pivot.rotation.y = -ang;
-        b.pivot.rotation.z = -0.18 + Math.sin(elapsed * 2.2 + b.phase) * 0.1;
-        const flap = Math.sin(elapsed * 5.2 + b.phase * 3) * 0.38;
-        b.wingL.rotation.z = flap;
-        b.wingR.rotation.z = -flap;
+        b.pivot.rotation.z = 0.2 + Math.sin(elapsed * 2.0 + b.phase) * 0.07;
+
+        b.innerL.rotation.z = -innerAngle;
+        b.outerL.rotation.z = -outerAngle;
+        b.innerR.rotation.z = innerAngle;
+        b.outerR.rotation.z = outerAngle;
       }
     },
   };
 }
 
+let cachedSoftSmokeTex: THREE.CanvasTexture | null = null;
+
+function getSoftSmokeTexture(): THREE.CanvasTexture | null {
+  if (cachedSoftSmokeTex) return cachedSoftSmokeTex;
+  if (typeof document === 'undefined') return null;
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, size, size);
+  // Multi-lobe soft feathered cloud puff so smoke NEVER looks like solid spheres!
+  const lobes: [number, number, number, number][] = [
+    [64, 64, 54, 0.55],
+    [48, 56, 36, 0.42],
+    [78, 58, 34, 0.38],
+    [62, 76, 36, 0.36],
+  ];
+  for (const [cx, cy, r, a] of lobes) {
+    const grad = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+    grad.addColorStop(0, `rgba(255,255,255,${a})`);
+    grad.addColorStop(0.5, `rgba(240,244,248,${a * 0.48})`);
+    grad.addColorStop(1, 'rgba(240,244,248,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedSoftSmokeTex = tex;
+  return tex;
+}
+
 /**
- * Gentle rising wisps of translucent chimney smoke.
+ * Gentle rising wisps of soft feathered translucent chimney smoke (detached & airy).
  */
 export function createChimneySmoke(origin: THREE.Vector3): {
   group: THREE.Group;
   update: (elapsed: number) => void;
 } {
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xe8ecf0,
-    roughness: 1.0,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-  });
+  const tex = getSoftSmokeTexture();
 
-  const puffs: { mesh: THREE.Mesh; offset: number }[] = [];
-  for (let i = 0; i < 6; i++) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), mat.clone());
-    group.add(m);
-    puffs.push({ mesh: m, offset: i / 6 });
+  const puffs: { sprite: THREE.Sprite; offset: number; driftSeed: number }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: tex ?? null,
+      color: 0xeef2f6,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.raycast = () => {};
+    group.add(sprite);
+    puffs.push({ sprite, offset: i / 7, driftSeed: i * 1.9 });
   }
 
   return {
     group,
     update: (elapsed: number) => {
       for (const p of puffs) {
-        const cycle = (elapsed * 0.24 + p.offset) % 1;
-        p.mesh.position.set(
-          origin.x + Math.sin(cycle * 5 + p.offset * 6) * 0.22 + cycle * 0.45,
-          origin.y + cycle * 1.9,
-          origin.z + Math.cos(cycle * 4) * 0.14,
+        const cycle = (elapsed * 0.22 + p.offset) % 1;
+        // Start slightly above chimney lip so smoke floats freely and expands downwind
+        p.sprite.position.set(
+          origin.x + Math.sin(cycle * 4.5 + p.driftSeed) * 0.24 + cycle * 0.65,
+          origin.y + 0.16 + cycle * 2.15,
+          origin.z + Math.cos(cycle * 3.8 + p.driftSeed) * 0.18 + cycle * 0.22,
         );
-        const s = 0.6 + cycle * 2.1;
-        p.mesh.scale.setScalar(s);
-        const m = p.mesh.material as THREE.MeshStandardMaterial;
-        m.opacity = Math.sin(cycle * Math.PI) * 0.3;
+        const s = 0.45 + cycle * 1.35;
+        p.sprite.scale.set(s, s, 1);
+        p.sprite.material.opacity = Math.sin(cycle * Math.PI) * 0.38;
+      }
+    },
+  };
+}
+
+/**
+ * Realistic detached volumetric volcano smoke plume + rising glowing volcanic embers!
+ * Floats freely above the open crater with wind curl and seamless fade-out.
+ */
+export function createVolcanoPlume(origin: THREE.Vector3): {
+  group: THREE.Group;
+  update: (elapsed: number) => void;
+} {
+  const group = new THREE.Group();
+  const tex = getSoftSmokeTexture();
+
+  const puffs: { sprite: THREE.Sprite; offset: number; seed: number }[] = [];
+  for (let i = 0; i < 12; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: tex ?? null,
+      color: i % 3 === 0 ? 0x6b6866 : 0x8a8580,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.raycast = () => {};
+    group.add(sprite);
+    puffs.push({ sprite, offset: i / 12, seed: i * 2.3 });
+  }
+
+  // Tiny glowing orange lava embers drifting lazily up out of the caldera
+  const emberMat = new THREE.MeshBasicMaterial({
+    color: 0xff8c2b,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const emberGeo = new THREE.OctahedronGeometry(0.055, 0);
+  const embers: { mesh: THREE.Mesh; offset: number; angle: number; spread: number }[] = [];
+  for (let i = 0; i < 10; i++) {
+    const m = new THREE.Mesh(emberGeo, emberMat);
+    m.raycast = () => {};
+    group.add(m);
+    embers.push({
+      mesh: m,
+      offset: i / 10,
+      angle: i * 1.618 * Math.PI * 2,
+      spread: 0.22 + (i % 3) * 0.14,
+    });
+  }
+
+  return {
+    group,
+    update: (elapsed: number) => {
+      for (const p of puffs) {
+        const cycle = (elapsed * 0.17 + p.offset) % 1;
+        // Rise cleanly ABOVE the open crater (start +0.35m above rim) and curl gently downwind
+        const wind = cycle * cycle * 2.1;
+        p.sprite.position.set(
+          origin.x + wind + Math.sin(cycle * 5.2 + p.seed) * (0.2 + cycle * 0.38),
+          origin.y + 0.38 + cycle * 3.85,
+          origin.z + cycle * 0.55 + Math.cos(cycle * 4.1 + p.seed) * (0.16 + cycle * 0.28),
+        );
+        const s = 0.85 + cycle * 2.85;
+        p.sprite.scale.set(s * 1.15, s, 1);
+        // Smooth fade-in after leaving crater + gradual airy dissipation
+        const fadeIn = Math.min(1, cycle * 4.5);
+        const fadeOut = Math.pow(1 - cycle, 1.35);
+        p.sprite.material.opacity = fadeIn * fadeOut * 0.48;
+      }
+
+      for (const e of embers) {
+        const cycle = (elapsed * 0.42 + e.offset) % 1;
+        const r = e.spread * (0.5 + cycle * 1.6);
+        e.mesh.position.set(
+          origin.x + Math.cos(e.angle + cycle * 3.2) * r + cycle * 0.55,
+          origin.y + 0.12 + cycle * 2.6,
+          origin.z + Math.sin(e.angle + cycle * 3.2) * r + cycle * 0.18,
+        );
+        const s = Math.sin(cycle * Math.PI) * 1.15;
+        e.mesh.scale.setScalar(Math.max(0.01, s));
       }
     },
   };

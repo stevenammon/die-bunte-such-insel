@@ -332,7 +332,13 @@ export function createSoaringEagles(count = 2): {
     const rightW = new THREE.Mesh(wingGeo, bodyMat);
     rightW.scale.x = -1;
     root.add(leftW, rightW);
-    upgradePropWithScannedGltf('flying_eagle', root, 2.25, 0, 0, true);
+    upgradePropWithScannedGltf('flying_eagle', root, 2.25, 0, 0, true, {
+      mode: 'eagle_soar',
+      freq: 4.8,
+      amp: 0.36,
+      phase: i * 1.9,
+      torsoWidthRatio: 0.16,
+    });
     group.add(root);
 
     eagles.push({
@@ -357,7 +363,8 @@ export function createSoaringEagles(count = 2): {
           Math.sin(ang) * e.radius,
         );
         e.root.rotation.y = -ang;
-        e.root.rotation.z = -0.22 + Math.sin(elapsed * 1.6 + e.phase) * 0.08;
+        // Bank gracefully inward toward the mountain peaks while circling
+        e.root.rotation.z = 0.22 + Math.sin(elapsed * 1.6 + e.phase) * 0.07;
         const glide = 0.08 + Math.sin(elapsed * 2.2 + e.phase) * 0.14;
         e.leftW.rotation.z = glide;
         e.rightW.rotation.z = -glide;
@@ -415,7 +422,11 @@ export function createGlidingMantaRay(): {
   tail.position.set(0, 0, -1.1);
   root.add(tail);
 
-  upgradePropWithScannedGltf('manta_ray', root, 2.85, 0, 0, true);
+  upgradePropWithScannedGltf('manta_ray', root, 2.85, 0, 0, true, {
+    mode: 'manta_wave',
+    freq: 2.5,
+    amp: 0.24,
+  });
   group.add(root);
 
   return {
@@ -429,6 +440,7 @@ export function createGlidingMantaRay(): {
         Math.sin(ang) * r,
       );
       root.rotation.y = -ang + Math.PI;
+      root.rotation.z = -0.14 + Math.sin(elapsed * 1.1) * 0.05;
       const wave = Math.sin(elapsed * 2.4) * 0.24;
       leftWing.rotation.z = wave;
       rightWing.rotation.z = -wave;

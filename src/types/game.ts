@@ -175,6 +175,12 @@ export interface RunawayState {
   hopProgress: number;
   hopStart: THREE.Vector3;
   hopEnd: THREE.Vector3;
+  /** Accumulated leg-stride / wingbeat cycle phase in radians */
+  walkPhase: number;
+  /** Smooth 0..1 locomotion blend driving GPU leg-stride shaders */
+  walkBlend: number;
+  /** Cooldown for soft hoof/footstep dust puffs while walking */
+  dustTimer: number;
 }
 
 export interface ActiveTarget {
@@ -194,8 +200,12 @@ export interface ActiveTarget {
   hiddenInDigMoundId: string | null;
   /** True while waiting for the world's cause-and-effect ChainPuzzle trigger */
   lockedByChainPuzzle: boolean;
-  /** Optional playful runaway hopping state (catches move between safe spots!) */
+  /** Optional playful runaway movement state (walks, waddles, swims, or flies between safe spots!) */
   runaway: RunawayState | null;
+  /** Optional GPU vertex-shader handle for leg-stride, wing-flap, or swim animation */
+  creatureShader?: {
+    update: (elapsed: number, walkPhase?: number, walkActive?: number) => void;
+  } | null;
   baseY: number;
   baseRotY: number;
   placedPos: THREE.Vector3;

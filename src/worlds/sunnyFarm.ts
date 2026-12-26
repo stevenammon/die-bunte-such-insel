@@ -173,28 +173,67 @@ export function buildSunnyFarmWorld(): BuiltWorld {
   upgradePropWithScannedGltf('red_barn', barn, 4.95, 0, 0);
   b.addObstacle('farm-barn', barn);
 
-  // Tall spinning farm water-pump windmill!
+  // Detailed 4-leg galvanized steel-lattice farm water-pump windmill with spinning 12-blade wheel & tail vane!
   const mill = new THREE.Group();
-  const tower = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.55, 3.8, 6),
-    metalMat(0x64748b, 0.42),
-  );
-  tower.position.y = 1.9;
-  mill.add(tower);
+  const steelMat = metalMat(0x64748b, 0.38);
+  const darkIron = metalMat(0x334155, 0.44);
+  const vaneRed = clearcoatMat(0xb91c1c, 0.3, 0.14);
+
+  // 4 tapered angle-iron corner legs + horizontal cross-struts
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.055, 3.88, 8), steelMat);
+    leg.position.set(Math.cos(a) * 0.42, 1.9, Math.sin(a) * 0.42);
+    leg.rotation.z = Math.cos(a) * 0.11;
+    leg.rotation.x = -Math.sin(a) * 0.11;
+    mill.add(leg);
+  }
+  for (const [hy, rad] of [
+    [0.95, 0.56],
+    [1.95, 0.44],
+    [2.95, 0.32],
+  ] as [number, number][]) {
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.45, 0.055, rad * 1.45), darkIron);
+    ring.position.y = hy;
+    mill.add(ring);
+  }
+  // Pump rod running vertically down the center
+  const pumpRod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.7, 8), darkIron);
+  pumpRod.position.y = 1.85;
+  mill.add(pumpRod);
+
+  // Top gearbox housing & directional wind-vane tail
+  const gearbox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.52), darkIron);
+  gearbox.position.set(0, 3.76, 0.05);
+  mill.add(gearbox);
+  const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.15, 8), steelMat);
+  tailBoom.rotation.x = Math.PI / 2;
+  tailBoom.position.set(0, 3.78, -0.68);
+  mill.add(tailBoom);
+  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.52, 0.62), vaneRed);
+  tailFin.position.set(0, 3.82, -1.16);
+  mill.add(tailFin);
 
   const rotorPivot = new THREE.Group();
-  rotorPivot.position.set(0, 3.7, 0.36);
-  const rotorMat = metalMat(0xdce4ec, 0.25);
-  for (let i = 0; i < 8; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.05, 0.03), rotorMat);
-    const a = (i * Math.PI * 2) / 8;
-    blade.position.set(Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0);
+  rotorPivot.position.set(0, 3.76, 0.36);
+  const rotorMat = metalMat(0xdce4ec, 0.24);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 14), darkIron);
+  hub.rotation.x = Math.PI / 2;
+  rotorPivot.add(hub);
+  const rimOuter = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.022, 8, 28), steelMat);
+  const rimInner = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.018, 6, 22), steelMat);
+  rotorPivot.add(rimOuter, rimInner);
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI * 2) / 12;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.88, 0.025), rotorMat);
+    blade.position.set(Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0);
     blade.rotation.z = a - Math.PI / 2;
+    blade.rotation.y = 0.28; // Authentic angled pitch to catch the wind!
     rotorPivot.add(blade);
   }
   mill.add(rotorPivot);
   mill.position.set(3.4, getGroundY(3.4, -2.8) - 0.06, -2.8);
-  upgradePropWithScannedGltf('farm_windmill', mill, 4.55, -0.35, 0);
+  mill.rotation.y = -0.35;
   b.addObstacle('farm-windmill', mill);
 
   // Round golden hay bale pedestal for the Straw Hat

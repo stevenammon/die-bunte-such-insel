@@ -20,6 +20,12 @@ import {
   type AmbientParticleField,
 } from '../graphics/cinematicPost';
 import {
+  attachCreatureShader,
+  clearGlobalCreatureShaders,
+  updateGlobalCreatureShaders,
+  type CreatureShaderOptions,
+} from '../graphics/creatureShaders';
+import {
   createGoldenSunShafts,
   type SunShaftController,
 } from '../graphics/livingDetails';
@@ -145,6 +151,92 @@ const ANIMATED_ANIMAL_IDS = new Set([
   'sheep',
   'chicken',
 ]);
+
+type AnimalGait = 'trot' | 'waddle' | 'hop' | 'swim' | 'fly' | 'hover' | 'scuttle';
+
+interface AnimalLocomotionProfile {
+  gait: AnimalGait;
+  shader: CreatureShaderOptions | null;
+  speed: number;
+  strideFreq: number;
+}
+
+const QUADRUPED_IDS = new Set([
+  'pig',
+  'horse',
+  'reindeer',
+  'fox',
+  'dino',
+  'triceratops',
+  'cow',
+  'sheep',
+  'unicorn',
+  'polarbear',
+]);
+const WADDLER_IDS = new Set(['chicken', 'penguin', 'duck', 'trex', 'alien', 'astronaut', 'robot', 'teddy']);
+const SWIMMER_IDS = new Set(['clownfish', 'turtle', 'seahorse', 'octopus', 'jellyfish']);
+const FLYER_IDS = new Set(['parrot', 'dragon', 'owl']);
+
+function getAnimalLocomotion(id: string): AnimalLocomotionProfile {
+  if (id === 'frog') {
+    return {
+      gait: 'hop',
+      shader: { mode: 'quadruped_walk', amp: 0.26, legHeightRatio: 0.48 },
+      speed: 1.55,
+      strideFreq: 9.5,
+    };
+  }
+  if (id === 'crab') {
+    return {
+      gait: 'scuttle',
+      shader: { mode: 'crab_scuttle', amp: 0.16 },
+      speed: 1.35,
+      strideFreq: 13.0,
+    };
+  }
+  if (id === 'ufo') {
+    return { gait: 'hover', shader: null, speed: 1.85, strideFreq: 4.0 };
+  }
+  if (FLYER_IDS.has(id)) {
+    return {
+      gait: 'fly',
+      shader: { mode: 'wing_flap', freq: 6.4, amp: 0.36, torsoWidthRatio: 0.18 },
+      speed: 1.9,
+      strideFreq: 7.5,
+    };
+  }
+  if (SWIMMER_IDS.has(id)) {
+    return {
+      gait: 'swim',
+      shader: { mode: 'fish_swim', freq: 7.2, amp: 0.16 },
+      speed: 1.45,
+      strideFreq: 7.5,
+    };
+  }
+  if (WADDLER_IDS.has(id)) {
+    return {
+      gait: 'waddle',
+      shader: { mode: 'biped_walk', amp: 0.24, legHeightRatio: 0.42 },
+      speed: 1.25,
+      strideFreq: 11.0,
+    };
+  }
+  if (QUADRUPED_IDS.has(id)) {
+    return {
+      gait: 'trot',
+      shader: { mode: 'quadruped_walk', amp: 0.25, legHeightRatio: 0.44 },
+      speed: 1.45,
+      strideFreq: 11.5,
+    };
+  }
+  return { gait: 'trot', shader: null, speed: 1.35, strideFreq: 9.0 };
+}
+
+function lerpAngle(current: number, target: number, alpha: number): number {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * alpha;
+}
 
 const SPINNING_TREASURE_IDS = new Set([
   'star',
@@ -829,6 +921,7 @@ export class GameEngine {
     this.activeHideouts = [];
     this.activeDigMounds = [];
     this.activeChainPuzzle = null;
+    clearGlobalCreatureShaders();
 
     const world = buildWorld(config.id);
     this.currentWorld = world;
@@ -897,6 +990,17 @@ export class GameEngine {
 
       this.targetGroup.add(root);
 
+      const animalProfile = ANIMATED_ANIMAL_IDS.has(spec.id)
+        ? getAnimalLocomotion(spec.id)
+        : null;
+      const initialShader = animalProfile?.shader
+        ? attachCreatureShader(
+            visual,
+            { ...animalProfile.shader, phase: this.activeTargets.length * 1.15 },
+            false,
+          )
+        : null;
+
       const target: ActiveTarget = {
         spec,
         root,
@@ -911,6 +1015,7 @@ export class GameEngine {
         hiddenInDigMoundId: null,
         lockedByChainPuzzle: false,
         runaway: null,
+        creatureShader: initialShader,
         baseY: placement.position.y,
         baseRotY,
         placedPos: placement.position.clone(),
@@ -918,11 +1023,19 @@ export class GameEngine {
       };
       this.activeTargets.push(target);
 
+      const phaseSeed = this.activeTargets.length * 1.15;
       void tryUpgradeWithGltf(spec.id, localBox).then((gltfVisual) => {
         if (!gltfVisual || this.disposed || this.loadSeq !== seq) return;
-        gltfVisual.rotation.y += baseRotY;
+        gltfVisual.rotation.y += target.baseRotY;
         enableShadows(gltfVisual);
         gltfVisual.visible = target.visual.visible;
+        if (animalProfile?.shader) {
+          target.creatureShader = attachCreatureShader(
+            gltfVisual,
+            { ...animalProfile.shader, phase: phaseSeed },
+            false,
+          );
+        }
         root.remove(target.visual);
         target.visual = gltfVisual;
         root.add(gltfVisual);
@@ -1252,6 +1365,9 @@ export class GameEngine {
           hopProgress: 0,
           hopStart: waypoints[0].clone(),
           hopEnd: waypoints[1].clone(),
+          walkPhase: cIdx * 1.7,
+          walkBlend: 0,
+          dustTimer: 0,
         };
       }
     }
@@ -1730,6 +1846,7 @@ export class GameEngine {
       const dt = Math.min(rawDt, 0.05);
       const elapsed = this.clock.elapsedTime;
       updateRealisticShaders(elapsed);
+      updateGlobalCreatureShaders(elapsed);
 
       if (this.currentWorld) {
         this.currentWorld.update(elapsed, dt);
@@ -2019,11 +2136,19 @@ export class GameEngine {
         t.hiddenInDigMoundId !== null ||
         t.lockedByChainPuzzle;
 
-      // Playful Runaway animals hop cheerfully between verified 0-clipping spots!
+      // Playful Runaway animals move naturally between verified 0-clipping spots using
+      // species-appropriate locomotion (diagonal leg-stride trot, waddle, swim, fly, scuttle, or frog hop)!
       let hopLift = 0;
+      const loco = ANIMATED_ANIMAL_IDS.has(t.spec.id) || t.spec.id === 'ufo'
+        ? getAnimalLocomotion(t.spec.id)
+        : null;
+
       if (t.runaway && !isConcealed && this.hintedId !== t.spec.id) {
         const rw = t.runaway;
+        const gait = loco?.gait ?? 'trot';
         if (!rw.hopping) {
+          rw.walkBlend = Math.max(0, rw.walkBlend - dt * 5.0);
+          t.visual.rotation.x = THREE.MathUtils.lerp(t.visual.rotation.x, 0, Math.min(1, dt * 8));
           rw.waitTimer -= dt;
           if (rw.waitTimer <= 0 && rw.waypoints.length >= 2) {
             const nextIdx = (rw.currentIdx + 1) % rw.waypoints.length;
@@ -2033,28 +2158,118 @@ export class GameEngine {
             rw.currentIdx = nextIdx;
             rw.hopping = true;
             rw.hopProgress = 0;
-            this.spawnDiscoverySparks(t.root.position, 0xfef08a, 5, false);
+            rw.dustTimer = 0.12;
             this.callbacks.onRunawayHop?.();
           }
         } else {
-          rw.hopProgress = Math.min(1, rw.hopProgress + dt * 0.92);
+          const dist = Math.max(
+            0.9,
+            Math.hypot(rw.hopEnd.x - rw.hopStart.x, rw.hopEnd.z - rw.hopStart.z),
+          );
+          const travelSpeed = loco?.speed ?? 1.45;
+          rw.hopProgress = Math.min(1, rw.hopProgress + (dt * travelSpeed) / dist);
           const p = rw.hopProgress;
           const ease = p * p * (3 - 2 * p);
-          t.root.position.x = THREE.MathUtils.lerp(rw.hopStart.x, rw.hopEnd.x, ease);
-          t.root.position.z = THREE.MathUtils.lerp(rw.hopStart.z, rw.hopEnd.z, ease);
-          t.baseY = THREE.MathUtils.lerp(rw.hopStart.y, rw.hopEnd.y, ease);
-          t.placedPos.set(t.root.position.x, t.baseY, t.root.position.z);
-          hopLift = Math.sin(p * Math.PI) * 1.15;
-          const faceYaw = Math.atan2(
+
+          const nextX = THREE.MathUtils.lerp(rw.hopStart.x, rw.hopEnd.x, ease);
+          const nextZ = THREE.MathUtils.lerp(rw.hopStart.z, rw.hopEnd.z, ease);
+          t.root.position.x = nextX;
+          t.root.position.z = nextZ;
+
+          // Follow actual terrain height along the path for grounded walkers/trotters/scuttlers!
+          const interpY = THREE.MathUtils.lerp(rw.hopStart.y, rw.hopEnd.y, ease);
+          if (
+            this.currentWorld &&
+            (gait === 'trot' || gait === 'waddle' || gait === 'scuttle' || gait === 'hop')
+          ) {
+            const startGround = this.currentWorld.getGroundY(rw.hopStart.x, rw.hopStart.z);
+            const endGround = this.currentWorld.getGroundY(rw.hopEnd.x, rw.hopEnd.z);
+            const footOffset = THREE.MathUtils.lerp(
+              rw.hopStart.y - startGround,
+              rw.hopEnd.y - endGround,
+              ease,
+            );
+            t.baseY = this.currentWorld.getGroundY(nextX, nextZ) + footOffset;
+          } else {
+            t.baseY = interpY;
+          }
+          t.placedPos.set(nextX, t.baseY, nextZ);
+
+          // Advance leg-stride / wingbeat cycle & smooth GPU shader blend
+          const strideFreq = loco?.strideFreq ?? 10.5;
+          const endFade = Math.min(1, p * 6, (1 - p) * 6);
+          rw.walkBlend = THREE.MathUtils.lerp(rw.walkBlend, endFade, Math.min(1, dt * 12));
+          rw.walkPhase += dt * strideFreq * (0.45 + 0.55 * endFade);
+
+          // Turn smoothly head-first along travel vector (crabs scuttle sideways!)
+          const travelYaw = Math.atan2(
             rw.hopEnd.x - rw.hopStart.x,
             rw.hopEnd.z - rw.hopStart.z,
           );
-          t.visual.rotation.y = faceYaw;
-          t.baseRotY = faceYaw;
+          const targetYaw = gait === 'scuttle' ? travelYaw + Math.PI * 0.5 : travelYaw;
+          t.visual.rotation.y = lerpAngle(t.visual.rotation.y, targetYaw, Math.min(1, dt * 11));
+          t.baseRotY = targetYaw;
+
+          if (gait === 'trot') {
+            // Natural grounded 4-legged trot: tiny rhythmic hoof bounce + gentle body roll
+            hopLift = Math.abs(Math.sin(rw.walkPhase)) * 0.036 * rw.walkBlend;
+            t.visual.rotation.z = Math.sin(rw.walkPhase) * 0.055 * rw.walkBlend;
+            t.visual.rotation.x = Math.cos(rw.walkPhase * 2) * 0.035 * rw.walkBlend;
+          } else if (gait === 'waddle') {
+            // Playful bipedal duck/chicken/penguin waddle right on the ground
+            hopLift = Math.abs(Math.sin(rw.walkPhase)) * 0.032 * rw.walkBlend;
+            t.visual.rotation.z = Math.sin(rw.walkPhase) * 0.14 * rw.walkBlend;
+            t.visual.rotation.x = Math.abs(Math.sin(rw.walkPhase)) * 0.05 * rw.walkBlend;
+          } else if (gait === 'scuttle') {
+            // Rapid sideways beach crab scuttle
+            hopLift = Math.abs(Math.sin(rw.walkPhase * 1.3)) * 0.018 * rw.walkBlend;
+            t.visual.rotation.z = Math.sin(rw.walkPhase) * 0.07 * rw.walkBlend;
+            t.visual.rotation.x = 0;
+          } else if (gait === 'hop') {
+            // Authentic multi-hop frog jumps (2 crisp small arched hops instead of 1 giant launch!)
+            const hopCount = Math.max(2, Math.round(dist / 1.15));
+            const sub = (p * hopCount) % 1;
+            hopLift = Math.sin(sub * Math.PI) * 0.34;
+            t.visual.rotation.x = -Math.cos(sub * Math.PI) * 0.24;
+            t.visual.rotation.z = 0;
+          } else if (gait === 'swim') {
+            // Smooth underwater glide (never jumps out of the reef!)
+            hopLift = Math.sin(p * Math.PI) * 0.18 + Math.sin(rw.walkPhase * 0.5) * 0.04;
+            t.visual.rotation.z = Math.sin(rw.walkPhase * 0.6) * 0.08;
+            t.visual.rotation.x = -Math.cos(p * Math.PI) * 0.1;
+          } else if (gait === 'fly') {
+            // Graceful banking flight arc with active wingbeats
+            hopLift = Math.sin(p * Math.PI) * 0.72 + Math.sin(rw.walkPhase) * 0.05;
+            t.visual.rotation.x = -Math.cos(p * Math.PI) * 0.18;
+            t.visual.rotation.z = Math.sin(p * Math.PI) * 0.18;
+          } else {
+            // Smooth gliding hover (UFO)
+            hopLift = Math.sin(p * Math.PI) * 0.42;
+            t.visual.rotation.z = Math.sin(p * Math.PI) * 0.16;
+            t.visual.rotation.x = 0;
+          }
+
+          // Subtle footstep dust puffs under trotting/waddling feet
+          rw.dustTimer -= dt;
+          if (
+            rw.dustTimer <= 0 &&
+            (gait === 'trot' || gait === 'waddle' || gait === 'scuttle') &&
+            rw.walkBlend > 0.4
+          ) {
+            rw.dustTimer = 0.38;
+            this.spawnDiscoverySparks(
+              new THREE.Vector3(nextX, t.baseY + 0.05, nextZ),
+              0xe7dec8,
+              2,
+              true,
+            );
+          }
+
           if (rw.hopProgress >= 1) {
             rw.hopping = false;
-            rw.waitTimer = 5.2 + (i % 3) * 1.4;
-            this.spawnDiscoverySparks(t.root.position, 0xfff3b0, 4, false);
+            rw.waitTimer = 4.6 + (i % 3) * 1.4;
+            t.visual.rotation.x = 0;
+            t.visual.rotation.z = 0;
           }
         }
       }
@@ -2091,11 +2306,20 @@ export class GameEngine {
         t.root.position.y = t.baseY + revealLift + hopLift;
       }
 
-      // Lively idle animations so living animals & gleaming treasures feel alive!
+      // Drive GPU leg-stride / wing-flap / swim vertex shaders every frame!
+      if (t.creatureShader) {
+        if (t.runaway) {
+          t.creatureShader.update(elapsed, t.runaway.walkPhase, t.runaway.walkBlend);
+        } else {
+          t.creatureShader.update(elapsed, 0, 0);
+        }
+      }
+
+      // Subtle natural idle look-around & breathing while standing still
       if (ANIMATED_ANIMAL_IDS.has(t.spec.id) && !t.runaway?.hopping) {
-        t.visual.rotation.z = Math.sin(elapsed * 2.4 + i * 1.3) * 0.065;
+        t.visual.rotation.z = Math.sin(elapsed * 1.8 + i * 1.3) * 0.032;
         t.visual.rotation.y =
-          t.baseRotY + Math.sin(elapsed * 1.3 + i * 0.9) * 0.16;
+          t.baseRotY + Math.sin(elapsed * 1.1 + i * 0.9) * 0.14;
       } else if (SPINNING_TREASURE_IDS.has(t.spec.id)) {
         t.visual.rotation.y += dt * 0.85;
       }

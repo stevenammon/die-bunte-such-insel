@@ -252,6 +252,10 @@ export function createLeapingDolphinMesh(): THREE.Group {
   tail.position.set(0, 0.02, -0.58);
   g.add(tail);
 
-  upgradePropWithScannedGltf('leaping_dolphin', g, 1.55, 0, 0, true);
+  upgradePropWithScannedGltf('leaping_dolphin', g, 1.55, 0, 0, true, {
+    mode: 'dolphin_flex',
+    freq: 7.5,
+    amp: 0.16,
+  });
   return g;
 }

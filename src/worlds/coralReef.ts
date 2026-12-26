@@ -288,7 +288,12 @@ export function buildCoralReefWorld(): BuiltWorld {
     const r = 4.6 + (i % 3) * 1.1;
     f.position.set(Math.cos(a) * r, ((i % 3) - 1) * 0.55, Math.sin(a) * r);
     f.rotation.y = -a;
-    upgradePropWithScannedGltf('tropical_fish', f, 0.58, 0, 0, true);
+    upgradePropWithScannedGltf('tropical_fish', f, 0.58, 0, 0, true, {
+      mode: 'fish_swim',
+      freq: 8.2 + (i % 3) * 1.1,
+      amp: 0.17,
+      phase: i * 1.35,
+    });
     schoolPivot.add(f);
   }
   b.group.add(schoolPivot);
@@ -352,7 +357,8 @@ export function buildCoralReefWorld(): BuiltWorld {
     playRadius: playAreaRadius - 0.55,
     getGroundY,
     update: (elapsed, dt) => {
-      schoolPivot.rotation.y = elapsed * 0.36;
+      // Negative Y-orbit aligns (cos a, sin a) tangent with f.rotation.y = -a (+Z head forward!)
+      schoolPivot.rotation.y = -elapsed * 0.36;
       schoolPivot.position.y = 3.4 + Math.sin(elapsed * 1.4) * 0.25;
       manta.update(elapsed);
       const posAttr = bubbleGeo.getAttribute('position') as THREE.BufferAttribute;

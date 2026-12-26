@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import propManifestData from '../../../public/models/props/manifest.json';
+import {
+  attachCreatureShader,
+  type CreatureShaderOptions,
+} from '../../graphics/creatureShaders';
 import { normalizeLoadedModel } from '../../objects/assetLoader';
 
 export type ScannedPropKey =
@@ -82,6 +86,7 @@ export function upgradePropWithScannedGltf(
   rotY = 0,
   yOffset = 0,
   centerY = false,
+  creatureShader?: CreatureShaderOptions,
 ): void {
   if (typeof window === 'undefined') return;
   const url = PROP_MANIFEST[key];
@@ -98,6 +103,9 @@ export function upgradePropWithScannedGltf(
       const c = new THREE.Vector3();
       b.getCenter(c);
       normalized.position.y -= c.y;
+    }
+    if (creatureShader) {
+      attachCreatureShader(normalized, creatureShader, true);
     }
     // Replace procedural fallback meshes while preserving attached PointLights & flagged VFX
     for (let i = container.children.length - 1; i >= 0; i--) {

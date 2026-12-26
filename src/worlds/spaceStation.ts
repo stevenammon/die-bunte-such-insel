@@ -529,6 +529,8 @@ export function buildSpaceStationWorld(): BuiltWorld {
     getGroundY,
     update: (elapsed, dt) => {
       dishPivot.rotation.y += dt * 0.78;
+      // Gently sweep the scanned radar dish assembly across the lunar sky
+      radarTower.rotation.y = Math.sin(elapsed * 0.48) * 0.65;
       satPivot.rotation.y += dt * 0.4;
       core.rotation.y += dt * 1.2;
       core.position.y = 1.32 + Math.sin(elapsed * 2.2) * 0.1;

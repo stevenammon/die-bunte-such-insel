@@ -482,7 +482,12 @@ export function buildMedievalCastleWorld(): BuiltWorld {
   drWingR.position.x = 0.46;
   skyDragon.add(drWingL, drWingR);
   skyDragon.position.set(6.5, 0, 0);
-  upgradePropWithScannedGltf('flying_dragon', skyDragon, 2.65, 0, 0, true);
+  upgradePropWithScannedGltf('flying_dragon', skyDragon, 2.65, 0, 0, true, {
+    mode: 'wing_flap',
+    freq: 4.8,
+    amp: 0.42,
+    torsoWidthRatio: 0.16,
+  });
   dragonPivot.add(skyDragon);
   b.group.add(dragonPivot);
 
@@ -497,11 +502,14 @@ export function buildMedievalCastleWorld(): BuiltWorld {
       flags.forEach((f, idx) => {
         f.rotation.y = Math.sin(elapsed * 3.8 + idx) * 0.22;
       });
-      dragonPivot.rotation.y = elapsed * 0.38;
-      skyDragon.position.y = Math.sin(elapsed * 1.4) * 0.35;
-      skyDragon.rotation.z = -0.22 + Math.sin(elapsed * 2.2) * 0.1;
-      drWingL.rotation.z = Math.sin(elapsed * 5.0) * 0.36;
-      drWingR.rotation.z = -Math.sin(elapsed * 5.0) * 0.36;
+      // Negative Y-orbit moves (6.5, 0, 0) toward +Z so dragon's +Z head flies 100% forward!
+      dragonPivot.rotation.y = -elapsed * 0.34;
+      skyDragon.position.y =
+        Math.sin(elapsed * 1.4) * 0.32 - Math.cos(elapsed * 4.8) * 0.14;
+      // Bank inward toward the castle center while circling
+      skyDragon.rotation.z = 0.24 + Math.sin(elapsed * 2.2) * 0.08;
+      drWingL.rotation.z = Math.sin(elapsed * 4.8) * 0.38;
+      drWingR.rotation.z = -Math.sin(elapsed * 4.8) * 0.38;
       moat.update(dt);
       clouds.update(dt);
       grassTufts.update(elapsed);
